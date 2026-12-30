@@ -1,5 +1,5 @@
 # Zaxira nusxa: pg_dump va restic. Buyruqlar: docs/server.md, "Zaxira nusxa".
-FROM restic/restic:0.20.0@sha256:c907f4b76cf63e41517573a37b0319ff78b83db524aac3401a1cf54521d8f2a4 AS restic
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic
 
 # Baza bilan bir xil image: pg_dump versiyasi bazanikidan orqada qolmaydi. Ikkalasini birga yangilang (docker-compose.yml).
 FROM postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
