@@ -1,0 +1,29 @@
+# Faqat test_server.py uchun: tekshiruvchi "server" (docker-compose.judge.yml va docker-compose.judge.prod.yml ustiga).
+# Image nomlari boshqa: "latest" lar ishlab turgan loyihaniki bo'lishi mumkin.
+services:
+  sandbox:
+    image: kodoyini-sinov-sandbox:latest
+
+  worker:
+    image: kodoyini-sinov-judge:latest
+    environment:
+      JUDGE_SANDBOX_IMAGE: kodoyini-sinov-sandbox:latest
+
+  kuzatuv:
+    networks: [default, sayt]
+    environment:
+      MONITOR_TELEGRAM_API: http://telegram:8000
+      MONITOR_CA: /ca/root.crt
+      MONITOR_INTERVAL: 1
+      MONITOR_SPEED: 10
+    volumes:
+      - ${SINOV_CA:?}:/ca/root.crt:ro
+
+  konteynerlar:
+    environment:
+      MONITOR_INTERVAL: 1
+
+networks:
+  sayt:
+    name: kodoyini-sinov_tashqi
+    external: true

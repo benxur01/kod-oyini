@@ -6,6 +6,8 @@ Navbatdan o'quvchi kodini oladi, har javobni yangi yopiq konteynerda ishlatadi, 
 
 ## Alohida serverda
 
+Haqiqiy sayt uchun to'liq qo'llanma (VPN, firewall, kuzatuv bilan): [`../docs/server.md`](../docs/server.md). Bu yerda faqat tekshiruvchining o'zi.
+
 Kerak: Linux (cgroup v2), Docker 25 yoki yangiroq, asosiy server bilan ichki tarmoq yoki VPN (masalan, WireGuard). Redis'ni internetga ochmang.
 
 Asosiy serverda `.env`:

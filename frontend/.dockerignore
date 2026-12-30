@@ -1,0 +1,13 @@
+*
+!package.json
+!package-lock.json
+!index.html
+!headers.js
+!vite.config.ts
+!playwright.config.ts
+!tsconfig.json
+!Caddyfile
+!public
+!scripts
+!src
+!e2e/*.ts

@@ -1,0 +1,141 @@
+# Haqiqiy sayt serveri: docker-compose.yml ustiga HTTPS, zaxira nusxa va kuzatuv qo'shiladi. Qo'llanma: docs/server.md
+# Serverdagi .env da:  COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml   keyin oddiy "docker compose up -d --build"
+# Tashqariga faqat "web" ning 80 va 443 porti ochiladi.
+
+x-xizmat: &xizmat
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    # Baza bu serverda tashqi portga muhtoj emas (lokal ishlab chiqishda 127.0.0.1:5432)
+    ports: !reset []
+    mem_limit: 768m
+
+  redis:
+    # Porti docker-compose.yml da: REDIS_BIND (VPN manzili) orqali tekshiruvchi serverga
+    mem_limit: 320m
+
+  backend:
+    ports: !reset []
+    networks: [default, tashqi]
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # Manzillar bitta joydan, DOMAIN dan: .env dagi ALLOWED_ORIGINS va PUBLIC_URL bu yerda ishlatilmaydi
+      ALLOWED_ORIGINS: https://${DOMAIN:?.env faylida DOMAIN yo'q}
+      PUBLIC_URL: https://${DOMAIN}
+      # Backendga faqat Caddy orqali kiriladi, u X-Forwarded-For ni o'zi yozadi (frontend/Caddyfile)
+      TRUST_PROXY: "true"
+
+  # Sayt va HTTPS (Caddy). Baza va Redis tarmog'iga ulanmagan
+  web:
+    <<: *xizmat
+    build: ./frontend
+    mem_limit: 256m
+    networks: [tashqi]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      # Faqat IPv4: IPv6 mijozlar Docker ichida bitta manzil bo'lib ko'rinardi va urinish cheklovi hammaga umumiy bo'lib qolardi
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      # Sertifikatlar. O'chirilsa qayta olinadi, lekin Let's Encrypt haftasiga 5 martadan ko'p bermaydi
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2020/"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+
+  # Har kuni shifrlangan nusxa, har safar tiklab solishtiriladi
+  zaxira:
+    <<: *xizmat
+    build: ./server/zaxira
+    # Dump va tekshiruv bazasi vaqtincha konteynerning o'z diskiga (/ish) yoziladi
+    read_only: false
+    mem_limit: 768m
+    cpus: 1
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: ${TIMEZONE:-Asia/Tashkent}
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-kodoyini}
+      PGUSER: ${POSTGRES_USER:-kodoyini}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:?.env faylida BACKUP_PASSWORD yo'q}
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_S3_KEY_ID: ${BACKUP_S3_KEY_ID:-}
+      BACKUP_S3_SECRET: ${BACKUP_S3_SECRET:-}
+    volumes:
+      - zaxira:/zaxira
+      - zaxira-holat:/holat
+      # Faqat SFTP uchun: id_ed25519 va known_hosts
+      - ./server/ssh:/ssh:ro
+    tmpfs: [/var/lib/postgresql]
+
+  # Muammolarni Telegram'ga yozadi
+  kuzatuv:
+    <<: *xizmat
+    build: ./server/kuzatuv
+    mem_limit: 96m
+    networks: [default, tashqi]
+    environment:
+      TZ: ${TIMEZONE:-Asia/Tashkent}
+      MONITOR_NAME: ${MONITOR_NAME:-sayt serveri}
+      DOMAIN: ${DOMAIN}
+      MONITOR_WEB_HOST: web
+      MONITOR_BACKEND_URL: http://backend:8080/actuator/health
+      MONITOR_REDIS_HOST: redis
+      MONITOR_BACKUP_DIR: /holat/zaxira
+      APP_JUDGE: ${APP_JUDGE:-}
+      JUDGE_REDIS_PASSWORD: ${JUDGE_REDIS_PASSWORD:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MONITOR_PING_URL: ${MONITOR_PING_URL:-}
+      MONITOR_REMIND_HOURS: ${MONITOR_REMIND_HOURS:-6}
+    volumes:
+      - kuzatuv:/holat/kuzatuv
+      - konteynerlar:/holat/konteyner:ro
+      - zaxira-holat:/holat/zaxira:ro
+
+  # Konteynerlar necha marta qayta yonganini Docker'dan so'raydi. Soket root huquqiga teng, shuning uchun u kuzatuvning
+  # o'ziga (internetga chiqadi, tokenni biladi) berilmaydi: bu yerda tarmoq ham, parol ham yo'q, natija faqat bitta faylga yoziladi.
+  konteynerlar:
+    <<: *xizmat
+    build: ./server/kuzatuv
+    command: ["--konteynerlar"]
+    user: "0:0"
+    network_mode: none
+    mem_limit: 64m
+    environment:
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    healthcheck:
+      disable: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - konteynerlar:/holat/konteyner
+
+networks:
+  tashqi:
+
+volumes:
+  caddy-data:
+  caddy-config:
+  zaxira:
+  zaxira-holat:
+  kuzatuv:
+  konteynerlar:

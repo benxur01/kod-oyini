@@ -9,6 +9,7 @@ Bazada sinov o'qituvchisi va o'yini qoladi, shuning uchun haqiqiy bazada ishlatm
   python3 backend/tools/sinov.py
   python3 backend/tools/sinov.py --restart "docker compose restart backend"
   python3 backend/tools/sinov.py --real-judge
+  python3 backend/tools/sinov.py --real-judge --url https://sinov.example.uz     HTTPS proksi orqali (docs/server.md)
 """
 import argparse
 import base64
@@ -16,20 +17,24 @@ import json
 import os
 import shlex
 import socket
+import ssl
 import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
 args = argparse.ArgumentParser()
 args.add_argument("--host", default="127.0.0.1")
 args.add_argument("--port", type=int, default=8080)
+args.add_argument("--url", help="saytning to'liq manzili, --host va --port o'rniga")
 args.add_argument("--restart", help="1-savol o'rtasida bajariladigan qayta ishga tushirish buyrug'i")
 args.add_argument("--real-judge", action="store_true", help="haqiqiy tekshiruvchi bilan")
 args = args.parse_args()
-BASE = f"http://{args.host}:{args.port}"
+BASE = (args.url or f"http://{args.host}:{args.port}").rstrip("/")
+SITE = urllib.parse.urlsplit(BASE)
 
 
 def call(method, path, body=None, headers=None, expect=200, accept="application/json"):
@@ -52,9 +57,11 @@ class Stomp:
 
     def __init__(self, headers, destinations):
         self.events = []
-        self.sock = socket.create_connection((args.host, args.port), 10)
+        self.sock = socket.create_connection((SITE.hostname, SITE.port or (443 if SITE.scheme == "https" else 80)), 10)
+        if SITE.scheme == "https":
+            self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=SITE.hostname)
         key = base64.b64encode(os.urandom(16)).decode()
-        self.sock.sendall((f"GET /ws HTTP/1.1\r\nHost: {args.host}:{args.port}\r\nUpgrade: websocket\r\n"
+        self.sock.sendall((f"GET /ws HTTP/1.1\r\nHost: {SITE.netloc}\r\nUpgrade: websocket\r\n"
                            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
                            "Sec-WebSocket-Protocol: v12.stomp\r\n\r\n").encode())
         self.buffer = b""
@@ -62,7 +69,7 @@ class Stomp:
             self.buffer += self._recv()
         head, self.buffer = self.buffer.split(b"\r\n\r\n", 1)
         assert b" 101 " in head.split(b"\r\n")[0], head[:200]
-        self._frame("CONNECT", {"accept-version": "1.2", "host": args.host, "heart-beat": "0,0", **headers})
+        self._frame("CONNECT", {"accept-version": "1.2", "host": SITE.hostname, "heart-beat": "0,0", **headers})
         assert self._read().startswith("CONNECTED")
         for i, destination in enumerate(destinations):
             self._frame("SUBSCRIBE", {"id": str(i), "destination": destination})
@@ -134,6 +141,9 @@ def wait_until_up():
     end = time.time() + 120
     while time.time() < end:
         try:
+            if args.url:  # /actuator tashqaridan yopiq, kirmagan odamga esa 401 qaytadi
+                call("GET", "/api/auth/me", expect=401)
+                return
             if call("GET", "/actuator/health")["status"] == "UP":
                 return
         except (OSError, AssertionError):

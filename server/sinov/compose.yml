@@ -1,0 +1,45 @@
+# Faqat test_server.py uchun: docker-compose.yml va docker-compose.prod.yml ustiga sinov portlari, soxta Telegram va S3.
+services:
+  redis:
+    ports: !reset []
+
+  web:
+    ports: !override
+      - "127.0.0.1:18443:18443"
+      - "127.0.0.1:18081:80"
+    networks:
+      tashqi:
+        aliases: [kodoyini.localhost]
+
+  zaxira:
+    environment:
+      BACKUP_REMOTE: s3:http://s3:8000/zaxira/kod-oyini
+      BACKUP_S3_KEY_ID: sinov
+      BACKUP_S3_SECRET: sinov-sinov
+
+  kuzatuv:
+    environment:
+      MONITOR_TELEGRAM_API: http://telegram:8000
+      MONITOR_PING_URL: http://telegram:8000/ping
+      MONITOR_CA: /ca/root.crt
+      MONITOR_INTERVAL: 1
+      # Kutishlar 10 barobar qisqa: 90 soniya o'rniga 9
+      MONITOR_SPEED: 10
+    volumes:
+      - ${SINOV_CA:?}:/ca/root.crt:ro
+
+  konteynerlar:
+    environment:
+      MONITOR_INTERVAL: 1
+
+  telegram:
+    image: python:3.14-alpine
+    command: ["python", "/soxta_telegram.py"]
+    networks: [default, tashqi]
+    volumes:
+      - ./server/sinov/soxta_telegram.py:/soxta_telegram.py:ro
+
+  s3:
+    image: rclone/rclone:1
+    entrypoint: ["sh", "-c", "mkdir -p /data/zaxira && exec rclone serve s3 --addr :8000 --auth-key sinov,sinov-sinov /data"]
+    tmpfs: [/data]

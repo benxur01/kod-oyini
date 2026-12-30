@@ -1,0 +1,39 @@
+# Kutubxona va image'lardagi ma'lum zaifliklar. Testlardan alohida: zaiflik kodimiz o'zgarmasa ham paydo bo'ladi, shuning uchun
+# har dushanba va faqat bog'liqliklar o'zgarganda ishlaydi, oddiy push'ni to'xtatmaydi. Lokal: server/sinov/zaifliklar.sh
+name: Zaifliklar
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &fayllar
+      - "**/pom.xml"
+      - "**/package-lock.json"
+      - "**/requirements.txt"
+      - "**/Dockerfile"
+      - "docker-compose*.yml"
+      - ".trivyignore"
+      - "server/sinov/zaifliklar.sh"
+      - ".github/workflows/zaifliklar.yml"
+  pull_request:
+    paths: *fayllar
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zaifliklar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: server/sinov/zaifliklar.sh

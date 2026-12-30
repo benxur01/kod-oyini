@@ -1,0 +1,105 @@
+# Sayt: HTTPS, statik fayllar, /api va /ws ni backendga uzatish.
+# Sertifikatni Caddy o'zi oladi va yangilaydi, http ni https ga o'zi yo'naltiradi.
+# DOMAIN: .env dan. localhost bilan tugaydigan nomga (sinovda) sertifikatni o'zining ichki markazi beradi.
+{
+	admin off
+	grace_period 5s
+	servers {
+		# HTTP/3 yo'q: tashqariga faqat TCP 80 va 443 ochiladi
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+	}
+	# Bitta jurnal, xatolar ham shu yerda. PIN, QR kodi (?kod=...), tokenlar va cookie yozilmaydi:
+	# so'rov sarlavhalari butunlay olib tashlanadi, manzildan ? dan keyingisi va PIN o'chiriladi.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+				request>uri regexp "(/games/pin/)[^/?]+|\?.*" "${1}***"
+			}
+		}
+	}
+}
+
+import headers.caddy
+
+{$DOMAIN} {
+	log
+	import sarlavhalar
+
+	@api path /api /api/* /ws
+	handle @api {
+		# Backendning o'z chegarasi 2 MB (BodyLimitFilter)
+		request_body {
+			max_size 3MB
+		}
+		# Mijoz yozgan X-Forwarded-For ga ishonilmaydi: Caddy uni o'chirib, haqiqiy manzilni yozadi (TRUST_PROXY=true shunga tayanadi)
+		reverse_proxy backend:8080 {
+			transport http {
+				dial_timeout 3s
+				# Yechimni tekshirish 25 soniyagacha kutadi
+				response_header_timeout 40s
+				# Tomcat bo'sh ulanishni 20 soniyada yopadi. Bizniki oldinroq yopilsin, aks holda tasodifiy 502 chiqadi
+				keepalive 10s
+			}
+		}
+	}
+
+	# route: qoidalar yozilgan tartibda bajariladi, Caddy ularni o'zicha saralamaydi
+	handle {
+		root /srv
+
+		route {
+			# Backendning ichki sahifalari bu yerdan ko'rinmaydi, index.html ham qaytmasin
+			@yopiq path /actuator /actuator/* /v3/api-docs* /swagger-ui* *.map
+			respond @yopiq 404
+
+			# Nomida xesh yoki versiya bor fayllar abadiy keshlanadi
+			@xeshli {
+				path /assets/* /python/* /pyodide/*
+				file
+			}
+			header @xeshli Cache-Control "public, max-age=31536000, immutable"
+
+			# Sahifa yo'llari (/oqituvchi/...) brauzerda ishlaydi: index.html qaytadi. Nuqtali yo'l sahifa emas, yo'q fayl:
+			# skript o'rniga index.html keshlanib qolmasin
+			@sahifa {
+				method GET HEAD
+				not file
+				not path_regexp \.[^/]*$
+				not path /assets/* /python/* /pyodide/*
+			}
+			rewrite @sahifa /index.html
+
+			@fayl {
+				method GET HEAD
+				file
+			}
+			handle @fayl {
+				@xeshsiz not path /assets/* /python/* /pyodide/*
+				header @xeshsiz Cache-Control no-cache
+				file_server {
+					precompressed br gzip
+				}
+			}
+			respond 404
+		}
+	}
+
+	handle_errors {
+		import sarlavhalar
+		respond {err.status_code}
+	}
+}
+
+# Docker uchun: Caddy tirikmi. Tashqaridan ochilmaydi
+http://127.0.0.1:2020 {
+	respond 200
+}

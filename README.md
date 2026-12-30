@@ -10,7 +10,8 @@ Holat: ishlab chiqilmoqda, hali haqiqiy darsda sinalmagan.
 | `frontend/` | React, TypeScript: o'qituvchi va o'quvchi ekranlari |
 | `judge/` | O'quvchi kodini konteynerda ishlatadigan xizmat |
 | `dizayn/` | Tasdiqlangan dizayn (HTML) |
-| `docs/` | API tuzilishi va judge haqida |
+| `server/` | Haqiqiy server uchun: zaxira nusxa, kuzatuv va ularning sinovlari |
+| `docs/` | API tuzilishi, judge, serverga qo'yish |
 
 ## Lokal ishga tushirish
 
@@ -24,7 +25,9 @@ Telefonlardan kirish uchun `.env` dagi `PUBLIC_URL` saytning haqiqiy manzili bo'
 
 Haqiqiy tekshiruvchini ulash: `judge/README.md`. Testlar: `backend/README.md`, `frontend/README.md`.
 
-Haqiqiy serverda veb-server qaysi sarlavhalarni berishi (o'quvchi kodi ishlaydigan `/python/` papkasiniki alohida): `frontend/README.md`, "Sarlavhalar".
+## Haqiqiy serverga qo'yish
+
+HTTPS, har kunlik zaxira nusxa, Telegram'ga xabar beradigan kuzatuv, yangilash va orqaga qaytarish: [`docs/server.md`](docs/server.md). Hammasini o'z kompyuteringizda sinash: `python3 server/sinov/test_server.py`.
 
 **Diqqat:** tayyor 50 topshiriqning yechimlari va yashirin testlari ham shu repoda ochiq turibdi. Baho uchun o'zingiz tuzgan savollardan foydalaning.
 

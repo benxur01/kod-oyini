@@ -11,3 +11,4 @@ __pycache__/
 frontend/e2e/natija/
 playwright-report/
 test-results/
+server/ssh/

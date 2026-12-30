@@ -41,47 +41,21 @@ npm run build      # dist/
 npm run preview    # http://localhost:4173, quyidagi xavfsizlik sarlavhalari bilan
 ```
 
-`dist/` oddiy statik fayllar. Serverdan kutiladigani:
+Haqiqiy serverda saytni Caddy beradi: `Dockerfile` frontendni yig'adi, `.wasm`, `.mjs` va boshqalarni oldindan siqib qo'yadi, `Caddyfile` da yo'llar, kesh va `/api`, `/ws` ni backendga uzatish. Qo'llanma: [`../docs/server.md`](../docs/server.md). Boshqa veb-server ishlatilsa, undan ham shular kutiladi:
 
-- fayl topilmasa `index.html` (sahifa yo'llari brauzerda);
+- fayl topilmasa `index.html` (sahifa yo'llari brauzerda), lekin yo'q `/assets/*`, `/python/*`, `/pyodide/*` da 404;
 - `/api` va `/ws` shu manzildan backendga (`/ws` da `Upgrade`), HTTPS bilan;
-- `.wasm` uchun `application/wasm`, `.mjs` uchun `text/javascript`;
-- gzip yoki brotli, ayniqsa `.wasm` va `.mjs` uchun: Python 13,5 MB, siqilganda taxminan 6,5 MB;
+- `.wasm` uchun `application/wasm`, `.mjs` uchun `text/javascript`, siqilgan holda (Python 13,5 MB, siqilganda 5,5 MB atrofida);
 - `/assets/*`, `/python/*` va `/pyodide/*`: `Cache-Control: public, max-age=31536000, immutable` (nomida xesh yoki versiya bor), `index.html`: `no-cache`.
 
 ### Sarlavhalar
 
-Hamma javobda, `.js` da ham (worker o'z faylining CSP si bilan ishlaydi). `vite.config.ts` dagi bilan bir xil bo'lsin, e2e aynan shular bilan o'tadi.
-
-```
-Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
-X-Content-Type-Options: nosniff
-Referrer-Policy: no-referrer
-Permissions-Policy: camera=(), microphone=(), geolocation=()
-```
-
-`/python/*` da (o'quvchi kodi ishlaydigan worker) faqat `Content-Security-Policy` boshqa, qolgan sarlavhalar bir xil. `https://<sayt>` o'rniga saytning aniq manzili yoziladi, CSP bu yerda `'self'` bilan papkani cheklay olmaydi:
-
-```
-Content-Security-Policy: default-src 'none'; script-src 'wasm-unsafe-eval' https://<sayt>/pyodide/; connect-src https://<sayt>/pyodide/
-```
-
-Nginx misoli (`add_header` ichki `location` ga meros bo'lib o'tmaydi, shuning uchun hammasi qayta yoziladi):
-
-```nginx
-location /python/ {
-    add_header Content-Security-Policy "default-src 'none'; script-src 'wasm-unsafe-eval' https://<sayt>/pyodide/; connect-src https://<sayt>/pyodide/" always;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy no-referrer always;
-    add_header Cache-Control "public, max-age=31536000, immutable";
-}
-```
+Yagona manba: `headers.js`. Undan `vite preview` (e2e shu bilan o'tadi) ham, serverdagi Caddy ham oladi (`scripts/server-fayllari.mjs`), qo'lda ko'chiriladigan joy yo'q. Hamma javobda bir xil, `.js` da ham (worker o'z faylining CSP si bilan ishlaydi). Faqat `/python/*` da (o'quvchi kodi ishlaydigan worker) `Content-Security-Policy` boshqa: unda saytning aniq manzili yoziladi, CSP bu yerda `'self'` bilan papkani cheklay olmaydi. HTTPS da `Strict-Transport-Security` ham qo'shiladi.
 
 - Worker CSP si nima uchun: Python kodi `import js` orqali brauzer imkoniyatlariga yetadi. Bir brauzerda o'qituvchi ham kirgan bo'lsa, kod uning cookie si bilan `/api` ga so'rov yubora olmasin. Birinchi to'siq `src/python/lockdown.ts` (tarmoq va xotira o'chiriladi), bu sarlavha ikkinchisi. `npm run dev` da CSP yo'q, faqat birinchisi ishlaydi.
 - `'wasm-unsafe-eval'` Python (WebAssembly) uchun. Oddiy `unsafe-eval` ham, `unsafe-inline` skript ham kerak emas.
 - `style-src` dagi `'unsafe-inline'` CodeMirror uchun.
 - Eski Safari (15.4 dan oldingi) `connect-src 'self'` ga WebSocket ni kiritmaydi. Kerak bo'lsa `wss://<sayt>` qo'shing.
-- HTTPS da `Strict-Transport-Security` ham qo'shiladi.
 
 ## Tuzilishi (`src/`)
 

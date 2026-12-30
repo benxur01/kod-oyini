@@ -12,6 +12,8 @@ export default defineConfig({
   forbidOnly: true,
   use: {
     baseURL: process.env.E2E_URL ?? 'http://localhost:14173',
+    // server/sinov: HTTPS, sertifikatni sinov markazi bergan
+    ignoreHTTPSErrors: process.env.E2E_URL?.startsWith('https:') ?? false,
     locale: 'uz-UZ',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

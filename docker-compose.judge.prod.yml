@@ -1,0 +1,49 @@
+# Tekshiruvchi (judge) serverida kuzatuv: saytni tashqaridan, o'z diski, xotirasi va worker'ini kuzatadi. docs/server.md
+# Shu serverdagi .env da:  COMPOSE_FILE=docker-compose.judge.yml:docker-compose.judge.prod.yml
+
+x-xizmat: &xizmat
+  build: ./server/kuzatuv
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  kuzatuv:
+    <<: *xizmat
+    mem_limit: 96m
+    environment:
+      TZ: ${TIMEZONE:-Asia/Tashkent}
+      MONITOR_NAME: ${MONITOR_NAME:-tekshiruvchi serveri}
+      DOMAIN: ${DOMAIN:?.env faylida DOMAIN yo'q}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MONITOR_PING_URL: ${MONITOR_PING_URL:-}
+      MONITOR_REMIND_HOURS: ${MONITOR_REMIND_HOURS:-6}
+    volumes:
+      - kuzatuv:/holat/kuzatuv
+      - konteynerlar:/holat/konteyner:ro
+
+  # Nega alohida: docker-compose.prod.yml dagi izoh
+  konteynerlar:
+    <<: *xizmat
+    command: ["--konteynerlar"]
+    user: "0:0"
+    network_mode: none
+    mem_limit: 64m
+    environment:
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    healthcheck:
+      disable: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - konteynerlar:/holat/konteyner
+
+volumes:
+  kuzatuv:
+  konteynerlar:

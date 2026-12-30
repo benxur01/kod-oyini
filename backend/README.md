@@ -79,7 +79,7 @@ O'yin qanday ishlaydi:
 
 ## Image'larni yangilash
 
-Tayanch image'lar digest bilan qotirilgan (`Dockerfile`, `../docker-compose.yml`, `../judge/Dockerfile`): qayta yig'ilganda kutilmagan versiya kirib qolmaydi, lekin xavfsizlik yangilanishlari ham o'zi kelmaydi. Oyiga bir marta yangi digestni oling, almashtiring va testlarni o'tkazing:
+Tayanch image'lar digest bilan qotirilgan (`Dockerfile`, `../docker-compose.yml`, `../judge/Dockerfile`, `../frontend/Dockerfile`, `../server/*/Dockerfile`): qayta yig'ilganda kutilmagan versiya kirib qolmaydi, lekin xavfsizlik yangilanishlari ham o'zi kelmaydi. Yangi digestlarni Dependabot har hafta taklif qiladi (`../.github/dependabot.yml`), testlar yashil bo'lsa qabul qiling. PostgreSQL `../docker-compose.yml` va `../server/zaxira/Dockerfile` da birga o'zgarsin. Qo'lda:
 
 ```bash
 docker pull postgres:18-alpine && docker image inspect --format '{{index .RepoDigests 0}}' postgres:18-alpine

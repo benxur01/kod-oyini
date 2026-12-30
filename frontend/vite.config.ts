@@ -4,6 +4,7 @@ import { dirname, extname, join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { SECURITY_HEADERS, WORKER_PATH, workerPolicy } from './headers.js';
 
 const BACKEND = process.env.BACKEND_URL ?? 'http://127.0.0.1:8080';
 
@@ -36,32 +37,6 @@ function pyodide(): Plugin {
     },
   };
 }
-
-/** O'quvchi kodi ishlaydigan worker alohida papkada: unga boshqa CSP beriladi. */
-const WORKER_PATH = '/python/';
-
-/** README dagi sarlavhalar bilan bir xil bo'lsin: haqiqiy serverda ham shular turadi. */
-const SECURITY_HEADERS = {
-  'Content-Security-Policy': [
-    "default-src 'none'",
-    "script-src 'self' 'wasm-unsafe-eval'",
-    "worker-src 'self'",
-    "connect-src 'self'",
-    "style-src 'self' 'unsafe-inline'", // CodeMirror o'z uslublarini <style> bilan qo'shadi
-    "font-src 'self'",
-    "img-src 'self' data:",
-    "base-uri 'none'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ].join('; '),
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-};
-
-/** Worker faqat Python fayllarini yuklaydi: `/api` ga so'rov ham, boshqa skript ham brauzerning o'zida to'xtaydi. */
-const workerPolicy = (origin: string) =>
-  `default-src 'none'; script-src 'wasm-unsafe-eval' ${origin}/pyodide/; connect-src ${origin}/pyodide/`;
 
 /** `preview.headers` hamma faylga bitta qiymat beradi, bu yerda esa CSP yo'lga bog'liq. */
 function securityHeaders(): Plugin {

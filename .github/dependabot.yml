@@ -1,0 +1,89 @@
+# Haftada bir marta, har tur uchun bitta pull request. Zaiflik yangilanishlari (GitHub sozlamalarida yoqilsa) jadvalni kutmaydi.
+version: 2
+
+updates:
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tashkent
+    groups:
+      maven:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tashkent
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directories: [/judge, /yuklama]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tashkent
+    groups:
+      pip:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /judge, /server/kuzatuv, /server/zaxira]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tashkent
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      # Katta versiya qo'lda: PostgreSQL ma'lumotni ko'chirishni talab qiladi, Java va Python uchun kod ham o'zgaradi
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tashkent
+    groups:
+      docker-compose:
+        patterns: ["*"]
+    ignore:
+      # Katta versiya qo'lda: PostgreSQL ma'lumotni ko'chirishni talab qiladi, Java va Python uchun kod ham o'zgaradi
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tashkent
+    groups:
+      github-actions:
+        patterns: ["*"]
