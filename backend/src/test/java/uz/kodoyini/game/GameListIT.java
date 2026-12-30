@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
@@ -96,18 +97,24 @@ class GameListIT extends IntegrationTest {
         Teacher teacher = teacher();
         String quizId = quiz(teacher, 1);
         for (int i = 0; i < 12; i++) {
-            newGame(teacher, quizId);
+            finish(teacher, newGame(teacher, quizId));
         }
         Statistics statistics = factory.unwrap(SessionFactory.class).getStatistics();
         statistics.setStatisticsEnabled(true);
         try {
-            list(teacher, "?size=2");
-            long small = statistics.getPrepareStatementCount();
-            statistics.clear();
-            list(teacher, "?size=10");
-            assertThat(statistics.getPrepareStatementCount()).isEqualTo(small).isLessThanOrEqualTo(2);
+            long small = queries(statistics, () -> list(teacher, "?size=2"));
+            assertThat(queries(statistics, () -> list(teacher, "?size=10"))).isEqualTo(small).isLessThanOrEqualTo(2);
         } finally {
             statistics.setStatisticsEnabled(false);
         }
+    }
+
+    /** Orqa fondagi vazifalarning so'rovi ham sanalib qolishi mumkin, shuning uchun bir necha o'lchovning eng kichigi. */
+    private static long queries(Statistics statistics, Runnable work) {
+        return IntStream.range(0, 5).mapToLong(i -> {
+            statistics.clear();
+            work.run();
+            return statistics.getPrepareStatementCount();
+        }).min().orElseThrow();
     }
 }

@@ -1,10 +1,19 @@
 # Ishga tushirish: .env.example dan .env yarating, keyin: docker compose up -d --build
 name: kod-oyini
 
+# Loglar diskni to'ldirib qo'ymasin: har xizmatda ko'pi bilan 30 MB
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   postgres:
-    image: postgres:18-alpine
+    # Digest: yangi versiya o'zi kirib qolmaydi. Yangilash: backend/README.md, "Image'larni yangilash"
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-kodoyini}
       POSTGRES_USER: ${POSTGRES_USER:-kodoyini}
@@ -21,8 +30,9 @@ services:
       retries: 20
 
   redis:
-    image: redis:8-alpine
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     restart: unless-stopped
+    logging: *logging
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?.env faylida REDIS_PASSWORD yo'q}
     # Redis'da faqat bazadan tiklanadigan ma'lumot bor, shuning uchun diskka yozilmaydi.
@@ -35,6 +45,12 @@ services:
       - ${REDIS_PASSWORD}
       - --save
       - ""
+      # To'lsa eski kalitlar o'chirilmaydi, yangi yozuv rad etiladi: bu yerda tekshiruv navbati turadi.
+      # Rad etilgan javob bazada qoladi va backend uni qayta beradi.
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - noeviction
       - --user
       - judge
       - "on"
@@ -77,6 +93,9 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
+    logging: *logging
+    # Java xotiraning 75 foizini o'zi oladi (backend/Dockerfile)
+    mem_limit: 2g
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,6 +113,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?.env faylida ALLOWED_ORIGINS yo'q}
       PUBLIC_URL: ${PUBLIC_URL:?.env faylida PUBLIC_URL yo'q}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      RETENTION_MONTHS: ${RETENTION_MONTHS:-12}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}

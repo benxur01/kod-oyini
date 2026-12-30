@@ -8,9 +8,9 @@ import { Badge, Cells, EmptyState, Notice, Skeleton } from '../ui/display';
 import { Icon, Spinner, type IconName } from '../ui/Icon';
 import { teacherApi } from './api';
 import type { StageProps } from './GamePage';
-import { QuestionHead, Stage } from './Stage';
+import { PlayersButton, QuestionHead, Stage } from './Stage';
 
-export function Reveal({ state, controls }: StageProps) {
+export function Reveal({ state, controls, onPlayers }: StageProps) {
   const [codes, setCodes] = useState(false);
   const [hidden, setHidden] = useState(false);
   const { task } = state;
@@ -25,6 +25,7 @@ export function Reveal({ state, controls }: StageProps) {
           <Button icon={hidden ? 'eye' : 'eyeoff'} aria-pressed={hidden} onClick={() => setHidden(!hidden)}>{hidden ? "Ismlarni ko'rsatish" : 'Ismlarni yashirish'}</Button>
         </>
       ) : <Button icon="code" network disabled={!reveal || nobody} onClick={() => setCodes(true)}>O'quvchilar kodi</Button>}
+      <PlayersButton onClick={onPlayers} />
       <div className="stage__cta">
         <Button kind="primary" big iconEnd="right" network busy={controls.busy === 'next'} onClick={() => void controls.send('next')}>Reytingni ochish</Button>
       </div>
@@ -59,7 +60,7 @@ function Stats({ reveal }: { reveal: HostReveal }) {
         note={partial > 0 && `${partial} tasi qisman to'g'ri (sariq)`} />
       <StatBar name="O'tkazib yubordi" count={skipped + missing} icon="skip" tone="skip" total={total} parts={[[skipped + missing, 'c-skip']]}
         note={missing > 0 && `${missing} tasi javob yubormadi`} />
-      {ungraded > 0 && <Notice>{ungraded} ta javobni tekshirib bo'lmadi. Ularning seriyasi saqlandi.</Notice>}
+      {ungraded > 0 && <Notice>{ungraded} ta javobni tekshirib bo'lmadi: 0 ball berildi, seriyasi saqlandi.</Notice>}
       <p className="small strong">Har katak bitta o'quvchi, jami {total} ta</p>
     </section>
   );
@@ -95,7 +96,7 @@ function noteOf({ status, passed, total }: SubmissionItem): string {
     case 'WRONG': return "Birorta testdan o'tmadi.";
     case 'SKIPPED': return "Savolni o'tkazib yubordi.";
     case 'PENDING':
-    case 'UNGRADED': return "Serverda tekshirib bo'lmadi, seriyasi saqlandi.";
+    case 'UNGRADED': return "Serverda tekshirib bo'lmadi: 0 ball berildi, seriyasi saqlandi.";
   }
 }
 

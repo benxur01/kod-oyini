@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { hasCode, messageOf, type Download } from '../../api/http';
@@ -9,6 +9,7 @@ import { EmptyState, Page, Skeleton, Toast } from '../../ui/display';
 import { Icon, Spinner } from '../../ui/Icon';
 import { useSurface } from '../../ui/surface';
 import { teacherApi } from '../api';
+import { DeleteDialog } from '../DeleteDialog';
 import { Topbar } from '../Topbar';
 import {
   correctPercent, hardest, isEmpty, nextSort, NONE, playerColumns, sorted, taskColumns, type Column, type Sort,
@@ -37,6 +38,14 @@ export function ReportPage() {
   const report = query.data;
   const missing = hasCode(query.error, 'NOT_FOUND');
   const empty = report !== undefined && isEmpty(report);
+  const client = useQueryClient();
+  const [deleting, setDeleting] = useState(false);
+  const remove = async () => {
+    await teacherApi.deleteGame(gameId);
+    client.removeQueries({ queryKey: ['games', 'finished'] });
+    void client.invalidateQueries({ queryKey: ['quizzes'] });
+    await navigate('/oqituvchi/hisobotlar', { replace: true });
+  };
 
   return (
     <Page>
@@ -49,6 +58,7 @@ export function ReportPage() {
             {report && <p className="muted">{when(report)}</p>}
           </div>
           <div className="pagehead__acts">
+            {report?.finishedAt && <Button kind="link" icon="trash" network onClick={() => setDeleting(true)}>Hisobotni o'chirish</Button>}
             <Button kind={report && !empty ? 'primary' : 'secondary'} icon="download" network busy={download.isPending} disabled={!report || empty}
               onClick={() => download.mutate()}>CSV yuklab olish</Button>
           </div>
@@ -68,6 +78,10 @@ export function ReportPage() {
             </EmptyState>
           ) : <Loading />}
       </main>
+      {deleting && (
+        <DeleteDialog title="Hisobot o'chirilsinmi?" remove={remove} onClose={() => setDeleting(false)}
+          text="O'quvchilarning taxallusi, kodi va ballari butunlay o'chadi. Buni qaytarib bo'lmaydi. O'yin savollari qoladi." />
+      )}
     </Page>
   );
 }

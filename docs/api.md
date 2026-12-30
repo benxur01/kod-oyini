@@ -40,6 +40,8 @@
 | NICKNAME_TAKEN | 409 | Ism band |
 | GAME_LOCKED | 409 | Xona qulflangan |
 | GAME_FULL | 409 | 60 o'quvchi bor |
+| TOO_MANY_GAMES | 409 | O'qituvchida 5 ta ochiq o'yin bor |
+| TOO_MANY_QUIZZES | 409 | O'qituvchida 200 ta o'yin (quiz) bor |
 | GAME_OVER | 409 | O'yin tugagan |
 | WRONG_PHASE | 409 | Amal hozirgi holatga mos emas |
 | QUIZ_EMPTY | 409 | O'yinda savol yo'q |
@@ -47,8 +49,9 @@
 | RESET_TOKEN_INVALID | 400 | Tiklash havolasi eskirgan yoki ishlatilgan |
 | TOO_LATE | 409 | Javob vaqti va 2 soniya imkon o'tgan |
 | UNSUPPORTED | 405, 406, 415 | So'rov usuli yoki formati noto'g'ri |
-| PAYLOAD_TOO_LARGE | 413 | Tana 128 KB dan katta (`/api/quizzes/...` da 2 MB) |
-| RATE_LIMITED | 429 | Ko'p urinish, `Retry-After` sarlavhasi bilan |
+| PAYLOAD_TOO_LARGE | 413 | Tana chegaradan katta: kirmagan odamda 16 KB, o'quvchida 64 KB, o'qituvchida 128 KB (`/api/quizzes/...` da 2 MB). Kirish avval tekshiriladi |
+| RATE_LIMITED | 429 | Ko'p urinish, `Retry-After` sarlavhasi bilan. Javob yuborishda ham: mijoz javobni saqlab, qayta yuboradi |
+| MAIL_UNAVAILABLE | 503 | Serverda xat yuborish (SMTP) sozlanmagan |
 | INTERNAL | 500 | Serverda kutilmagan xato |
 
 O'quvchi tokeni bilan o'qituvchi so'rovi (yoki aksincha) ham `401 UNAUTHENTICATED`.
@@ -62,7 +65,7 @@ O'quvchi tokeni bilan o'qituvchi so'rovi (yoki aksincha) ham `401 UNAUTHENTICATE
 | `POST /api/auth/refresh` | bo'sh, cookie bilan | `200 AuthResponse` + yangi cookie |
 | `POST /api/auth/logout` | bo'sh | `204`, cookie o'chadi |
 | `GET /api/auth/me` | | `200 Teacher` |
-| `POST /api/auth/password/forgot` | `{email}` | har doim `202` |
+| `POST /api/auth/password/forgot` | `{email}` | `202`, email ro'yxatda bo'lmasa ham. SMTP sozlanmagan bo'lsa hamma emailga `503 MAIL_UNAVAILABLE` |
 | `POST /api/auth/password/reset` | `{token, password}` | `204`, barcha eski refresh tokenlar bekor |
 
 ```json
@@ -76,8 +79,11 @@ O'quvchi tokeni bilan o'qituvchi so'rovi (yoki aksincha) ham `401 UNAUTHENTICATE
 - Access token 15 daqiqa. Refresh token 30 kun, bir martalik (har yangilashda almashadi), bazada faqat xeshi. Ishlatilgan token qayta kelsa, shu kirishning barcha tokenlari bekor bo'ladi.
 - Istisno: token almashganidan keyin 10 soniya ichida qayta kelsa (sahifa yangi cookie yetib kelmasdan yangilangan yoki ikki oyna bir vaqtda so'ragan), zanjir bekor qilinmaydi va yangi token beriladi. Faqat hali bekor qilinmagan zanjirda.
 - Cookie: `refresh_token`, `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`. `refresh` va `logout` da `Origin` tekshiriladi.
-- Parol 10–72 bayt, ism 1–80 belgi. Tiklash havolasi 30 daqiqa, bir martalik: `{PUBLIC_URL}/parol-tiklash#token=...` (`#` dan keyingi qism serverga va logga tushmaydi).
-- `register`, `login` va `password/reset`: bitta IP uchun 1 daqiqada jami 60 ta. `password/forgot` chegaradan oshsa ham `202` qaytaradi, faqat xat ketmaydi (bitta emailga 15 daqiqada 3 ta).
+- Email ko'pi bilan 254 belgi, parol 10–72 bayt, ism 1–80 belgi. Tiklash havolasi 30 daqiqa, bir martalik: `{PUBLIC_URL}/parol-tiklash#token=...` (`#` dan keyingi qism serverga va logga tushmaydi).
+- Parol tiklansa, o'qituvchining ochiq WebSocket ulanishlari ham yopiladi va eski access token bilan qayta ulanib bo'lmaydi. REST so'rovlarda eski access token muddati tugaguncha (15 daqiqagacha) ishlaydi.
+- `register`, `login` va `password/reset`: bitta IP uchun 1 daqiqada jami 120 ta (bitta maktabning hamma o'qituvchisi bir vaqtda kira oladi).
+- Login: bitta email va IP juftligiga 15 daqiqada 10 xato, bitta emailga hamma IP dan jami 100 xato. Muvaffaqiyatli kirish juftlik hisobini tozalaydi. IPv6 da `/64` tarmoq bitta manzil hisoblanadi.
+- `password/forgot` alohida hisobda: bitta IP uchun 1 daqiqada 60 ta, bitta emailga 15 daqiqada 3 ta. Chegaradan oshsa ham `202` qaytadi, faqat xat ketmaydi.
 
 ## O'yinlar (quiz) va savollar
 
@@ -95,6 +101,8 @@ O'quvchi tokeni bilan o'qituvchi so'rovi (yoki aksincha) ham `401 UNAUTHENTICATE
 | `GET /api/library/tasks?lesson=` | Tayyor 50 topshiriq (yechimsiz ro'yxat) |
 | `POST /api/quizzes/{id}/tasks/import` | `{libraryIds:["49-1", ...]}` → `201 Task[]` |
 | `POST /api/quizzes/{id}/tasks/{taskId}/check` | Saqlangan savolning yechimini hamma testda haqiqiy tekshiruvchi bilan ishga tushiradi → `200 CheckResult` |
+
+Bitta o'qituvchida ko'pi bilan 200 ta o'yin (`409 TOO_MANY_QUIZZES`), 15 daqiqada 60 ta yangisi (`429`).
 
 `QuizSummary`: `{id, title, taskCount, lastPlayedAt, updatedAt}`. Sahifa: `{items:[...], page, size, total}`, `size` ko'pi bilan 100. `Quiz`: `{id, title, updatedAt, tasks:[Task]}`.
 
@@ -144,10 +152,10 @@ Tayyor 50 topshiriqning har birida 2–4 ta yashirin test bor (`docs/yashirin-te
 
 | So'rov | Kim | Vazifa |
 | --- | --- | --- |
-| `POST /api/games` | o'qituvchi | `{quizId}` → `201 {id, pin, status}` |
+| `POST /api/games` | o'qituvchi | `{quizId}` → `201 {id, pin, status}`. Ko'pi bilan 5 ta ochiq o'yin (`409 TOO_MANY_GAMES`), 15 daqiqada 30 ta yangisi (`429`) |
 | `GET /api/games?state=open\|finished&quizId=&page=0&size=20` | o'qituvchi | O'z o'yinlari, yangisi birinchi. Ochiq o'yinga qaytish va hisobotlar uchun |
-| `GET /api/games/pin/{pin}` | hamma | Shu PIN bilan kirish mumkinmi: `204`, aks holda join bilan bir xil xato (`PIN_NOT_FOUND`, `GAME_LOCKED`, `GAME_FULL`, `GAME_OVER`) |
-| `POST /api/games/join` | hamma | `{pin, nickname}` → `201 JoinResponse` |
+| `GET /api/games/pin/{pin}?code=` | hamma | Shu PIN bilan kirish mumkinmi: `204`, aks holda join bilan bir xil xato (`PIN_NOT_FOUND`, `GAME_LOCKED`, `GAME_FULL`, `GAME_OVER`) |
+| `POST /api/games/join` | hamma | `{pin, nickname, code}` → `201 JoinResponse`. `code` ixtiyoriy: QR havolasidagi kirish kodi |
 | `GET /api/games/{id}/state` | ikkalasi | Hozirgi holat, qayta ulanish uchun |
 | `POST /api/games/{id}/start` | o'qituvchi | LOBBY → COUNTDOWN |
 | `POST /api/games/{id}/stop` | o'qituvchi | QUESTION → GRADING |
@@ -155,6 +163,8 @@ Tayyor 50 topshiriqning har birida 2–4 ta yashirin test bor (`docs/yashirin-te
 | `POST /api/games/{id}/end` | o'qituvchi | Istalgan holat → PODIUM; PODIUM yoki LOBBY → FINISHED |
 | `PUT /api/games/{id}/lock` | o'qituvchi | `{locked}` |
 | `DELETE /api/games/{id}/players/{playerId}` | o'qituvchi | Chiqarish, `204` |
+| `POST /api/games/{id}/players/remove` | o'qituvchi | `{playerIds:[...]}` (1–60 ta) → `204`. Bir nechtasini birdan chiqarish, topilmagan id e'tiborga olinmaydi |
+| `DELETE /api/games/{id}` | o'qituvchi | Hisobotni o'chirish: tugagan o'yin o'quvchi va javoblari bilan butunlay o'chadi, `204`. Tugamagan bo'lsa `409 WRONG_PHASE` |
 | `POST /api/games/{id}/ready` | o'quvchi | Python yuklandi, `204` |
 | `POST /api/games/{id}/submissions` | o'quvchi | `{gameTaskId, code}` yoki `{gameTaskId, skip:true}` → `202` |
 | `GET /api/games/{id}/tasks/{gameTaskId}/submissions` | o'qituvchi | REVEAL va undan keyin: kodlar ro'yxati va namuna yechim |
@@ -163,11 +173,13 @@ Tayyor 50 topshiriqning har birida 2–4 ta yashirin test bor (`docs/yashirin-te
 - Boshqaruv so'rovlari (`start`, `stop`, `next`, `end`) `{ "expectedStatus": "REVEAL", "expectedIndex": 2 }` qabul qiladi, ikkala maydon ham majburiy, LOBBY'da indeks `-1`. Javob `204` (`lock` da ham). Mos kelmasa `409 WRONG_PHASE` va hech narsa o'zgarmaydi: tugma ikki marta bosilsa savol sakrab ketmaydi.
 - Taxallus 1–20 belgi, bo'sh joylar bittaga keltiriladi, katta-kichik harf farqsiz takrorlanmaydi. O'yin boshlangandan keyin ham kirish mumkin (qulflanmagan bo'lsa). PODIUM'da `GAME_OVER`, FINISHED'da PIN bo'shagani uchun `PIN_NOT_FOUND`.
 - `JoinResponse`: `{gameId, playerId, nickname, token}`. Token 256 bit tasodifiy, bazada faqat SHA-256 xeshi.
-- Chiqarilgan o'quvchining tokeni o'sha zahoti bekor bo'ladi, ismi shu o'yinda band qoladi.
+- Chiqarilgan o'quvchining tokeni o'sha zahoti bekor bo'ladi, ismi shu o'yinda band qoladi, 60 o'rindan bittasi bo'shaydi. Istalgan bosqichda chiqarish mumkin, savol va baholash uni kutmaydi.
 - Kod ko'pi bilan 10 000 belgi. Bir savolga bitta javob: takror yuborilsa birinchi javob qoladi va yana `202` qaytadi (vaqt o'tgan bo'lsa ham). Yopilgan savolga birinchi marta yuborilsa `TOO_LATE`, hali ochilmaganiga `WRONG_PHASE`, tugagan o'yinda `GAME_OVER`.
 - Kodlar ro'yxati: `{gameTaskId, title, solution, submissions:[{playerId, nickname, status, passed, total, points, code, receivedAt}]}`, ism alifbosi bo'yicha. O'tkazilgan javobda `code` `null`. Natija chiqmagan savolda `409 WRONG_PHASE`.
-- PIN cheklovi: bitta IP uchun 1 daqiqada 100 ta kirish so'rovi (bitta sinf bitta IP'dan chiqadi) va 20 ta noto'g'ri PIN. Login: bitta email uchun 15 daqiqada 10 xato.
-- `GET /api/games/pin/{pin}` shu ikkala hisobga kiradi. Faqat topilgan PIN 100 talik hisobdan qaytariladi: aks holda PIN ni tekshirib, keyin kiradigan 60 o'quvchilik sinf 120 so'rov bilan chegaraga urilardi. PIN ni taxmin qilish imkoni oshmaydi.
+- Bitta o'quvchi 10 soniyada ko'pi bilan 10 ta javob, 120 ta `GET /state` va 20 ta `ready` so'rovi yubora oladi. Oddiy mijoz bunga yetmaydi: javobni sekundiga ko'pi bilan bir marta qaytaradi.
+- PIN cheklovi: bitta IP uchun 1 daqiqada 100 ta muvaffaqiyatsiz kirish so'rovi va shulardan ko'pi bilan 60 ta noto'g'ri PIN.
+- **Kirish kodi** (`code`): lobbidagi QR havolasida PIN bilan birga turadi (`/?pin=482913&kod=...`), 128 bit. Kod to'g'ri bo'lsa so'rov PIN hisoblariga kirmaydi va ular to'lganda ham o'tadi: bitta odam noto'g'ri PIN lar bilan butun sinfni to'sib qo'ya olmaydi. Boshqa qoidalar (qulf, 60 o'rin, band ism) o'zgarmaydi. Noto'g'ri yoki eskirgan kod yuborilsa, so'rov PIN qo'lda yozilgandek davom etadi va sanaladi. Kodni faqat o'yin o'qituvchisi oladi (`host.joinCode`), o'yin tugasa ishlamaydi.
+- `GET /api/games/pin/{pin}` ham shu ikkala hisobga kiradi. Topilgan PIN va muvaffaqiyatli `join` 100 talik hisobdan qaytariladi: butun maktab bitta IP'dan chiqadi, 5 sinf (150 o'quvchi) bir daqiqada kira olishi kerak. Noto'g'ri PIN ikkala hisobda qoladi, shuning uchun PIN ni taxmin qilish imkoni oshmaydi. Muvaffaqiyatli kirishlar soni xonadagi 60 o'rin bilan cheklangan.
 - `GET /api/games` da `state` berilmasa, ochiq va tugagan o'yinlar birga keladi.
 
 ### Holatlar
@@ -179,6 +191,7 @@ Tayyor 50 topshiriqning har birida 2–4 ta yashirin test bor (`docs/yashirin-te
 - GRADING barcha javob baholangach REVEAL'ga o'tadi. Tekshiruvchi (`docs/judge.md`) 60 soniyada javob bermasa, qolgan javoblar `UNGRADED` bo'ladi: 0 ball, lekin seriya uzilmaydi.
 - `stop` bosilganda holat darhol GRADING bo'ladi, lekin yana 2 soniya (`endsAt` + 2 soniyadan oshmay) javob qabul qilinadi. 60 soniya GRADING boshlanishidan sanaladi.
 - `end` savol paytida bosilsa, REVEAL bo'lmaydi: baholangan javoblar hisobga olinadi, ulgurmaganlari `UNGRADED`.
+- Server savol ochiq paytda o'chib qolsa, qayta yongach savolga kamida 20 soniya qoladi: kerak bo'lsa `endsAt` oldinga suriladi. Shu orada yuborilgan javoblar mijozda kutib turadi va muddat o'tgani uchun rad etilmaydi. Ball savolning asl vaqtidan hisoblanadi: asl muddatdan keyin yetib kelgan javobga tezlik bali yo'q (`qolgan` 0).
 - O'qituvchi uzilsa o'yin saqlanadi. 6 soat harakatsiz o'yin FINISHED bo'ladi, PIN bo'shaydi.
 
 ### Ball
@@ -189,7 +202,7 @@ Tayyor 50 topshiriqning har birida 2–4 ta yashirin test bor (`docs/yashirin-te
 - `qolgan` server qabul qilgan vaqtdan hisoblanadi, 0 dan kichik bo'lmaydi.
 - Tartib: ball kamayishi, teng bo'lsa ism alifbosi (katta-kichik harf farqsiz).
 - `rankChange`: shu savoldan oldingi o'ringa nisbatan, musbat bo'lsa ko'tarilgan. 1-savolda doim 0.
-- Savol yopilgandan keyin kirgan o'quvchiga u savol "javobsiz" deb yozilmaydi. Chiqarilgan o'quvchilar hech qaysi hisobga kirmaydi.
+- Savol yopilgandan keyin (GRADING paytida ham) kirgan o'quvchiga u savol "javobsiz" deb yozilmaydi va shaxsiy natija kelmaydi. Chiqarilgan o'quvchilar hech qaysi hisobga kirmaydi.
 
 ### `GET /state`
 
@@ -206,16 +219,22 @@ Tayyor 50 topshiriqning har birida 2–4 ta yashirin test bor (`docs/yashirin-te
 }
 ```
 
-O'quvchida `me`, o'qituvchida `host` to'ladi: `{players:[{id, nickname, ready, connected, score}], submitted, gradedCount, reveal, scoreboard}`. `task` faqat QUESTION, GRADING va REVEAL'da bor; COUNTDOWN'da `{title}` xolos.
+O'quvchida `me`, o'qituvchida `host` to'ladi: `{players:[{id, nickname, ready, connected, score}], submitted, gradedCount, reveal, scoreboard, joinCode, joinAddress, judgeWorking}`. `task` faqat QUESTION, GRADING va REVEAL'da bor; COUNTDOWN'da `{title}` xolos.
 
 - LOBBY'da `index` `-1`, `total` quizdagi savollar soni.
 - `startsAt`: COUNTDOWN'da savol ochiladigan vaqt, QUESTION va GRADING'da savol ochilgan vaqt, boshqa holatda `null`. `endsAt` faqat QUESTION va GRADING'da.
 - `me.result`: REVEAL va SCOREBOARD'da REVEAL (result) ma'lumoti, PODIUM va FINISHED'da PODIUM (result) ma'lumoti, boshqa holatda `null`.
+- `host.joinCode`: QR havolasidagi kirish kodi, FINISHED'da `null`. `host.joinAddress`: o'quvchilar ochadigan sayt manzili (`PUBLIC_URL`), sozlanmagan bo'lsa `null`, u holda sahifaning o'z manzili olinadi.
+- `host.judgeWorking`: kod tekshiruvchi oxirgi 10 soniyada belgi berganmi. `false` bo'lsa o'yinni boshlash mumkin, lekin javoblar `UNGRADED` bo'lib qolishi ehtimoli bor.
 - `host.reveal` faqat REVEAL'da, REVEAL (host) ma'lumoti. `host.scoreboard`: SCOREBOARD'da SCOREBOARD, PODIUM va FINISHED'da PODIUM (game) ma'lumoti.
 
 ## WebSocket (STOMP)
 
 Ulanish `/ws`. CONNECT sarlavhasi: o'qituvchi `Authorization: Bearer ...`, o'quvchi `X-Player-Token: ...`. Tokensiz ulanish rad etiladi. Mijoz server tomonga xabar yubormaydi (SEND rad etiladi), barcha amallar REST orqali. Rad etilganda server `ERROR` kadrini yuborib, ulanishni yopadi, `message` sarlavhasida xato kodi bo'ladi (`UNAUTHENTICATED`, `NOT_FOUND`, `UNSUPPORTED`).
+
+- 10 soniyada CONNECT bilan tanilmagan ulanish yopiladi. Bitta ulanishda CONNECT bir marta: ikkinchisi `UNSUPPORTED`.
+- Bir vaqtda o'quvchida 4 ta, o'qituvchida 10 ta ulanish. Yangisi ortiqcha bo'lsa, eng eskisi yopiladi.
+- O'quvchi chiqarilsa, o'yin o'chirilsa yoki o'qituvchining paroli tiklansa, ulanishga shu zahoti hodisa bormay qo'yadi (chiqarilganda faqat `KICKED` boradi) va u yopiladi.
 
 | Kanal | Kim obuna bo'ladi |
 | --- | --- |
@@ -265,6 +284,10 @@ CSV: UTF-8 (BOM bilan), ajratgich `;`. `=`, `+`, `-`, `@` bilan boshlangan matn 
 
 `players` ustunlari: o'rin, taxallus, ball va javoblar soni. `tasks` ustunlari: savol raqami, nomi, javoblar soni va o'rtacha vaqt (soniya, javob bo'lmasa bo'sh).
 
+### Saqlash muddati
+
+Tugagan o'yin 12 oydan keyin (`RETENTION_MONTHS`) o'quvchilari, kodlari va ballari bilan o'chiriladi. O'qituvchi uni hisobot sahifasidan oldinroq ham o'chira oladi (`DELETE /api/games/{id}`). O'yin savollari (quiz) qoladi.
+
 ### O'yinlar ro'yxati
 
 `GameSummary`: `{id, quizId, quizTitle, pin, status, index, total, playerCount, createdAt, startedAt, finishedAt}`. `pin` faqat ochiq o'yinda, `quizId` quiz o'chirilgan bo'lsa `null`, `playerCount` chiqarilganlarsiz, `total` LOBBY'da quizdagi savollar soni. Hech qachon boshlanmagan (lobbida yopilgan) o'yin `finished` ro'yxatiga kirmaydi. Sahifa: `{items, page, size, total}`.
@@ -274,6 +297,6 @@ CSV: UTF-8 (BOM bilan), ajratgich `;`. `=`, `+`, `-`, `@` bilan boshlangan matn 
 Topshiriqda bor talablar uchun kerak bo'lgan, lekin jadvallarda yozilmagan qismlar:
 
 - Jadvallar: `refresh_token` (bir martalik refresh), `password_reset` (parolni tiklash).
-- `game.locked`, `game.countdown_ends_at`, `game.ends_at`, `game.grading_started_at`, `game.last_activity_at`, `game.seq`, `game.task_count`, `game_task.opened_at`, `game_task.revealed_at`, `player.joined_at`, `player.kicked_at`.
+- `game.locked`, `game.countdown_ends_at`, `game.ends_at`, `game.grading_started_at`, `game.last_activity_at`, `game.seq`, `game.task_count`, `game_task.opened_at`, `game_task.closed_at`, `game_task.revealed_at`, `player.joined_at`, `player.kicked_at`.
 - So'rovlar: `logout`, `me`, `password/*`, `library/tasks`, `tasks/import`, `tasks/order`, `lock`, `ready`, kodlar ro'yxati.
 - Hodisalar: `GRADING`, `FINISHED`.

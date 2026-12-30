@@ -130,7 +130,7 @@ class GameRoomIT extends IntegrationTest {
         join(room.pin(), "Vali");
         String task = startFirstQuestion(room.teacher(), room.id());
 
-        List<Reply> replies = inParallel(Collections.nCopies(10, () -> submit(ali, task, SOLUTION)));
+        List<Reply> replies = inParallel(Collections.nCopies(8, () -> submit(ali, task, SOLUTION)));
 
         assertThat(replies).allMatch(r -> r.status() == 202);
         submit(ali, task, WRONG).expect(202);
@@ -323,11 +323,32 @@ class GameRoomIT extends IntegrationTest {
         checkPin(room.pin()).expectError(409, "GAME_FULL");
     }
 
+    /** Butun maktab bitta IP'dan: 1 daqiqada 100 tadan ko'p o'quvchi kiradi, lekin noto'g'ri PIN lar hisobda qoladi. */
+    @Test
+    void wholeSchoolJoinsFromOneAddress() {
+        for (int i = 0; i < 15; i++) {
+            tryJoin("000000", "Ali").expectError(404, "PIN_NOT_FOUND");
+        }
+        Room last = null;
+        for (int game = 0; game < 3; game++) {
+            last = room(1);
+            for (int i = 0; i < 40; i++) {
+                checkPin(last.pin()).expect(204);
+                join(last.pin(), "O'quvchi " + i);
+            }
+        }
+        for (int i = 0; i < 45; i++) {
+            tryJoin("000000", "Ali").expectError(404, "PIN_NOT_FOUND");
+        }
+
+        tryJoin(last.pin(), "Yana biri").expectError(429, "RATE_LIMITED");
+    }
+
     /** Tekshirish va kirish bitta hisobda: PIN ni taxmin qilish osonlashmaydi. */
     @Test
     void wrongPinsAreCountedTogetherWithJoin() {
         Room room = room(1);
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             checkPin("000000").expectError(404, "PIN_NOT_FOUND");
             tryJoin("000000", "Ali").expectError(404, "PIN_NOT_FOUND");
         }
@@ -337,8 +358,8 @@ class GameRoomIT extends IntegrationTest {
     }
 
     @Test
-    void twentyWrongPinsAreEnough() {
-        for (int i = 0; i < 20; i++) {
+    void sixtyWrongPinsAreEnough() {
+        for (int i = 0; i < 60; i++) {
             tryJoin("000000", "Ali").expectError(404, "PIN_NOT_FOUND");
         }
 

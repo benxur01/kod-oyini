@@ -79,7 +79,7 @@ export function sentText({ online, grading, delayed, submitted, answer }:
   }
   if (!online) return ['offline', 'Natija kutilmoqda', "Javobingiz serverda. Internet qaytganda natija o'zi ochiladi.", '--white'];
   if (!grading) return ['check', 'Javob yuborildi', 'Vaqt tugashini kuting. Natija hammaga birga ochiladi.', '--ok'];
-  if (delayed) return ['warn', 'Tekshiruv kechikyapti', "Kodingiz saqlangan, ball yo'qolmaydi. Shu sahifada kuting.", '--yellow'];
+  if (delayed) return ['warn', 'Tekshiruv kechikyapti', "Kodingiz saqlangan. Shu sahifada kuting. Tekshirib bo'lmasa, seriyangiz saqlanadi.", '--yellow'];
   if (answer?.auto) return ['clock', 'Vaqt tugadi', "Yozgan kodingiz o'zi yuborildi. Natijani kuting.", '--yellow'];
   return [null, 'Kod tekshirilmoqda', 'Server kodingizni testlarda sinamoqda.', '--white'];
 }
@@ -97,7 +97,7 @@ const LOOKS: Record<Exclude<AnswerStatus, 'PENDING'>, ResultLook> = {
   WRONG: { background: 'bad', icon: 'x', word: 'Xato', tip: "Yechim proyektorda. Solishtirib ko'ring." },
   SKIPPED: { background: 'sky', icon: 'skip', word: "O'tkazib yubordingiz", tip: "Yechim proyektorda. Keyingi savolda urinib ko'ring." },
   MISSING: { background: 'calm', icon: 'clock', word: "Javob yo'q", tip: 'Kod yozilmagani uchun yuborilmadi. Keyingi savolda tezroq boshlang.' },
-  UNGRADED: { background: 'calm', icon: 'info', word: "Tekshirib bo'lmadi", tip: 'Bu sizning xatoyingiz emas. Keyingi savolda davom eting.' },
+  UNGRADED: { background: 'calm', icon: 'info', word: "Tekshirib bo'lmadi", tip: "Bu savolga ball berilmadi, lekin bu sizning xatoyingiz emas. Keyingi savolda davom eting." },
 };
 
 /** Savol natijasi. `answer`: javob yozilgan, lekin yetib bormagan bo'lsa buni aytish uchun. */

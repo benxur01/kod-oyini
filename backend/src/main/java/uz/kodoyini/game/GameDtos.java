@@ -1,8 +1,11 @@
 package uz.kodoyini.game;
 
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** /api/games so'rov va javoblari. */
@@ -30,7 +33,8 @@ public final class GameDtos {
     record GamePage(List<GameSummary> items, int page, int size, long total) {
     }
 
-    record JoinRequest(@NotNull String pin, @NotNull String nickname) {
+    /** @param code QR havolasidagi kirish kodi, PIN qo'lda yozilganda yo'q */
+    record JoinRequest(@NotNull String pin, @NotNull String nickname, String code) {
     }
 
     record JoinResponse(UUID gameId, UUID playerId, String nickname, String token) {
@@ -40,6 +44,9 @@ public final class GameDtos {
     }
 
     record LockRequest(@NotNull Boolean locked) {
+    }
+
+    record RemovePlayers(@NotEmpty @Size(max = GameService.MAX_PLAYERS) Set<@NotNull UUID> playerIds) {
     }
 
     /** @param me o'quvchida, @param host o'qituvchida to'ladi */
@@ -53,9 +60,14 @@ public final class GameDtos {
             GameEvent.ForPlayer result) {
     }
 
-    /** @param scoreboard SCOREBOARD da reyting, PODIUM va FINISHED da shohsupa */
+    /**
+     * @param scoreboard   SCOREBOARD da reyting, PODIUM va FINISHED da shohsupa
+     * @param joinCode     QR havolasiga qo'yiladigan kod, tugagan o'yinda null
+     * @param joinAddress  o'quvchilar ochadigan sayt manzili, sozlanmagan bo'lsa null
+     * @param judgeWorking kod tekshiruvchi javob beryaptimi
+     */
     record HostState(List<HostPlayer> players, long submitted, long gradedCount, GameEvent.HostReveal reveal,
-            GameEvent.ForGame scoreboard) {
+            GameEvent.ForGame scoreboard, String joinCode, String joinAddress, boolean judgeWorking) {
     }
 
     record HostPlayer(UUID id, String nickname, boolean ready, boolean connected, int score) {

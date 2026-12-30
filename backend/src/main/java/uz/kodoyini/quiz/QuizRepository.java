@@ -19,6 +19,8 @@ public interface QuizRepository extends JpaRepository<Quiz, UUID> {
     @Query("select q from Quiz q where q.id = :id and q.teacherId = :teacherId")
     Optional<Quiz> lockByIdAndTeacherId(UUID id, UUID teacherId);
 
+    int countByTeacherId(UUID teacherId);
+
     /** @param pattern kichik harfli LIKE andozasi, maxsus belgilar oldida '!' */
     @Query(value = """
             select new uz.kodoyini.quiz.QuizDtos$QuizSummary(q.id, q.title,

@@ -7,6 +7,7 @@ import { useSurface } from '../ui/surface';
 import { requestReset, resetPassword, session, useTeacher } from './api';
 
 const MIN_PASSWORD = 10;
+const MAX_EMAIL = 254;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const passwordProblem = (password: string) =>
   bytes(password) < MIN_PASSWORD ? 'Kamida 10 ta belgi kerak' : bytes(password) > 72 ? "Ko'pi bilan 72 ta belgi bo'lsin" : '';
@@ -85,7 +86,7 @@ export function LoginPage() {
   return (
     <AuthPage title="Xush kelibsiz" text="O'qituvchi hisobiga kiring." onSubmit={submit}>
       {general ? <Notice tone="bad">{general}</Notice> : saved && <Notice tone="ok">Parol saqlandi. Yangi parol bilan kiring.</Notice>}
-      <Input id="email" label="Email" type="email" autoComplete="email" placeholder="ism@maktab.uz" value={email} aria-invalid={invalid}
+      <Input id="email" label="Email" type="email" autoComplete="email" maxLength={MAX_EMAIL} placeholder="ism@maktab.uz" value={email} aria-invalid={invalid}
         onChange={event => { setEmail(event.target.value); clear(); }} />
       <Input id="parol" label="Parol" type="password" autoComplete="current-password" value={password} aria-invalid={invalid}
         onChange={event => { setPassword(event.target.value); clear(); }} />
@@ -113,7 +114,7 @@ export function RegisterPage() {
     <AuthPage title="Ro'yxatdan o'tish" text="O'qituvchi uchun hisob oching." onSubmit={() => { setChecked(true); if (!problem) submit(); }}>
       {general && <Notice tone="bad">{general}</Notice>}
       <Input id="ism" label="Ism va familiya" autoComplete="name" maxLength={80} value={name} error={fields['name']} onChange={event => setName(event.target.value)} />
-      <Input id="email" label="Email" type="email" autoComplete="email" placeholder="ism@maktab.uz" value={email} error={fields['email']}
+      <Input id="email" label="Email" type="email" autoComplete="email" maxLength={MAX_EMAIL} placeholder="ism@maktab.uz" value={email} error={fields['email']}
         onChange={event => setEmail(event.target.value)} />
       <Input id="parol" label="Parol" type="password" autoComplete="new-password" hint="Kamida 10 ta belgi" value={password}
         error={(checked && problem) || fields['password']} onChange={event => setPassword(event.target.value)} />
@@ -136,7 +137,7 @@ export function ForgotPage() {
       {general && <Notice tone="bad">{general}</Notice>}
       {/* Server email ro'yxatda bor-yo'qligini aytmaydi, biz ham aytmaymiz */}
       {sent && <Notice tone="ok">Bu email ro'yxatdan o'tgan bo'lsa, havola yuborildi. Pochtangizni tekshiring.</Notice>}
-      <Input id="email" label="Email" type="email" autoComplete="email" placeholder="ism@maktab.uz" value={email}
+      <Input id="email" label="Email" type="email" autoComplete="email" maxLength={MAX_EMAIL} placeholder="ism@maktab.uz" value={email}
         onChange={event => { setEmail(event.target.value); setSent(false); }} />
       <Button type="submit" kind="primary" icon="send" block network busy={busy} disabled={!email.trim() || sent}>Havolani yuborish</Button>
       <div className="row row--center"><Button kind="link" icon="left" onClick={() => void navigate('/oqituvchi/kirish')}>Kirishga qaytish</Button></div>

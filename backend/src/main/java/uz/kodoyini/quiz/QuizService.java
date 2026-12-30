@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import uz.kodoyini.auth.TeacherRepository;
 import uz.kodoyini.common.ApiException;
 import uz.kodoyini.common.ErrorCode;
 import uz.kodoyini.quiz.QuizDtos.QuizPage;
@@ -25,15 +26,20 @@ import uz.kodoyini.quiz.QuizDtos.TaskResponse;
 class QuizService {
 
     static final int MAX_TASKS = 50;
+    /** Bitta o'qituvchida. Matni: ErrorCode.TOO_MANY_QUIZZES. */
+    static final int MAX_QUIZZES = 200;
 
     private final QuizRepository quizzes;
     private final TaskRepository tasks;
+    private final TeacherRepository teachers;
     private final Library library;
     private final Clock clock;
 
-    QuizService(QuizRepository quizzes, TaskRepository tasks, Library library, Clock clock) {
+    QuizService(QuizRepository quizzes, TaskRepository tasks, TeacherRepository teachers, Library library,
+            Clock clock) {
         this.quizzes = quizzes;
         this.tasks = tasks;
+        this.teachers = teachers;
         this.library = library;
         this.clock = clock;
     }
@@ -46,6 +52,11 @@ class QuizService {
 
     @Transactional
     public QuizResponse create(UUID teacherId, String title) {
+        // Qulf: parallel so'rovlar chegaradan birga o'tib ketmasin.
+        teachers.lockById(teacherId).orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED));
+        if (quizzes.countByTeacherId(teacherId) >= MAX_QUIZZES) {
+            throw new ApiException(ErrorCode.TOO_MANY_QUIZZES);
+        }
         Quiz quiz = quizzes.save(new Quiz(teacherId, title.strip(), clock.instant()));
         return QuizResponse.of(quiz, List.of());
     }

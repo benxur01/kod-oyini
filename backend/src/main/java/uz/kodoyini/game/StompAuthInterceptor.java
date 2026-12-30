@@ -11,9 +11,8 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
-import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Component;
-import uz.kodoyini.auth.JwtService;
+import uz.kodoyini.auth.TeacherAuth;
 import uz.kodoyini.common.ApiException;
 import uz.kodoyini.common.ErrorCode;
 
@@ -27,28 +26,27 @@ class StompAuthInterceptor implements ChannelInterceptor {
     private static final Pattern GAME_TOPIC =
             Pattern.compile("/topic/game/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(/host)?");
     private static final String RESULT_QUEUE = "/user/queue/result";
-    private static final String BEARER = "Bearer ";
 
-    private final JwtService jwt;
+    private final TeacherAuth teacherAuth;
     private final PlayerAuth playerAuth;
     private final GameRepository games;
     private final PlayerRepository players;
-    private final PlayerSessions sessions;
+    private final Sockets sockets;
 
-    StompAuthInterceptor(JwtService jwt, PlayerAuth playerAuth, GameRepository games, PlayerRepository players,
-            PlayerSessions sessions) {
-        this.jwt = jwt;
+    StompAuthInterceptor(TeacherAuth teacherAuth, PlayerAuth playerAuth, GameRepository games,
+            PlayerRepository players, Sockets sockets) {
+        this.teacherAuth = teacherAuth;
         this.playerAuth = playerAuth;
         this.games = games;
         this.players = players;
-        this.sessions = sessions;
+        this.sockets = sockets;
     }
 
-    record TeacherPrincipal(UUID teacherId) implements Principal {
+    record TeacherPrincipal(TeacherAuth.Login login) implements Principal {
 
         @Override
         public String getName() {
-            return teacherId.toString();
+            return login.teacherId().toString();
         }
     }
 
@@ -73,25 +71,16 @@ class StompAuthInterceptor implements ChannelInterceptor {
         Principal user = authenticate(accessor.getFirstNativeHeader("Authorization"),
                 accessor.getFirstNativeHeader(PlayerAuth.HEADER))
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED));
-        accessor.setUser(user);
-        if (user instanceof PlayerPrincipal player) {
-            sessions.opened(accessor.getSessionId(), player);
+        // Ulanish bitta odamniki: aks holda u boshqa token bilan qayta tanilib, uzilishdan qochib qolardi.
+        if (!sockets.opened(accessor.getSessionId(), user)) {
+            throw new ApiException(ErrorCode.UNSUPPORTED);
         }
+        accessor.setUser(user);
     }
 
     private Optional<? extends Principal> authenticate(String authorization, String playerToken) {
-        if (authorization == null) {
-            return playerAuth.authenticate(playerToken);
-        }
-        if (!authorization.startsWith(BEARER)) {
-            return Optional.empty();
-        }
-        try {
-            String subject = jwt.decode(authorization.substring(BEARER.length())).getSubject();
-            return Optional.of(new TeacherPrincipal(UUID.fromString(subject)));
-        } catch (JwtException e) {
-            return Optional.empty();
-        }
+        return authorization == null ? playerAuth.authenticate(playerToken)
+                : teacherAuth.authenticate(authorization).map(TeacherPrincipal::new);
     }
 
     private void requireAllowed(Principal user, String destination) {
@@ -104,9 +93,10 @@ class StompAuthInterceptor implements ChannelInterceptor {
         Matcher topic = GAME_TOPIC.matcher(destination);
         boolean isTopic = topic.matches();
         return switch (user) {
-            case TeacherPrincipal(UUID teacherId) ->
-                    isTopic && games.existsByIdAndTeacherId(UUID.fromString(topic.group(1)), teacherId);
-            // Ulanganidan keyin chiqarilgan bo'lishi mumkin, shuning uchun baza yana so'raladi.
+            // Ulanganidan keyin parol almashgan yoki o'quvchi chiqarilgan bo'lishi mumkin: baza yana so'raladi.
+            case TeacherPrincipal(TeacherAuth.Login login) -> isTopic
+                    && games.existsByIdAndTeacherId(UUID.fromString(topic.group(1)), login.teacherId())
+                    && teacherAuth.isCurrent(login);
             case PlayerPrincipal player -> (destination.equals(RESULT_QUEUE)
                     || isTopic && topic.group(2) == null && topic.group(1).equals(player.gameId().toString()))
                     && players.findActive(player.gameId(), player.playerId()).isPresent();

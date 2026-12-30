@@ -7,8 +7,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,7 +22,7 @@ import uz.kodoyini.judge.JudgeDispatcher;
  */
 @Component
 @ConditionalOnProperty(name = "app.game-clock.enabled", matchIfMissing = true)
-class GameClock {
+class GameClock implements SmartLifecycle {
 
     static final String DEADLINES = "game:deadlines";
     private static final Logger log = LoggerFactory.getLogger(GameClock.class);
@@ -34,6 +33,7 @@ class GameClock {
     private final JudgeDispatcher judges;
     private final StringRedisTemplate redis;
     private final Clock clock;
+    private volatile boolean running;
 
     GameClock(GameService service, GameRepository games, Presence presence, JudgeDispatcher judges,
             StringRedisTemplate redis, Clock clock) {
@@ -45,10 +45,34 @@ class GameClock {
         this.clock = clock;
     }
 
+    /** Veb-server (oxirgi fazalarda) va rejali vazifalardan oldin: birinchi so'rov tiklangan o'yinga keladi. */
+    @Override
+    public int getPhase() {
+        return 1;
+    }
+
+    @Override
+    public void start() {
+        recover();
+        running = true;
+    }
+
+    @Override
+    public void stop() {
+        running = false;
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
     /** Server ishga tushganda: davom etayotgan o'yinlar va tekshirilmay qolgan javoblar. */
-    @EventListener(ApplicationReadyEvent.class)
     void recover() {
-        games.findOpen().forEach(g -> presence.clearConnected(g.getId()));
+        games.findOpen().forEach(g -> {
+            service.resume(g.getId());
+            presence.clearConnected(g.getId());
+        });
         judges.redispatchUnfinished();
         reconcile();
     }

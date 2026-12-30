@@ -85,7 +85,7 @@ class StudentVisibleDataTest {
         h.sent.stream().filter(o -> !(o.envelope().data() instanceof GameEvent.ForHost))
                 .forEach(o -> visible.add(o.envelope()));
         assertThat(visible).allSatisfy(o -> assertThat(json.writeValueAsString(o))
-                .doesNotContain(Fixtures.SECRET_SOLUTION, Fixtures.SECRET_TEST, "solution", "hiddenTests"));
+                .doesNotContain(Fixtures.SECRET_SOLUTION, Fixtures.SECRET_TEST, "solution", "hiddenTests", "joinCode"));
         // Tekshiruvning o'zi ishlayotganini isbotlaydi: o'qituvchi kanalida yechim bor.
         assertThat(h.sent.stream().filter(o -> o.envelope().data() instanceof GameEvent.HostReveal)
                 .map(json::writeValueAsString)).isNotEmpty().allMatch(s -> s.contains(Fixtures.SECRET_SOLUTION));

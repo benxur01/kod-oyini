@@ -23,6 +23,9 @@ public final class GameSignals {
     record PlayerKicked(UUID playerId) {
     }
 
+    record GameDeleted(UUID gameId) {
+    }
+
     record PlayerConnected(UUID gameId, UUID playerId) {
     }
 

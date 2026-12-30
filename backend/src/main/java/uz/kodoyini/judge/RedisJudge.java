@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +21,7 @@ import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import tools.jackson.core.JacksonException;
@@ -38,6 +40,10 @@ class RedisJudge implements Judge, SmartLifecycle {
     /** O'qituvchi yechimlari: worker ularni javoblardan keyin oladi va natijasiga test tafsilotini qo'shadi. */
     static final String CHECKS = "judge:checks";
     static final String RESULTS = "judge:results";
+    static final String WORKERS = "judge:workers";
+    static final long SILENT_SECONDS = 10;
+    /** Hech qaysi worker ro'yxatda yo'q. */
+    static final long NEVER = -1;
     static final String JOB_PREFIX = "judge:job:";
     static final String GROUP = "backend";
     static final int VERSION = 1;
@@ -139,6 +145,26 @@ class RedisJudge implements Judge, SmartLifecycle {
             log.debug("Redis ishlamayapti", e);
             return List.of();
         }
+    }
+
+    @Override
+    public boolean isWorking() {
+        try {
+            long silence = workerSilence(redis);
+            return silence != NEVER && silence <= SILENT_SECONDS;
+        } catch (DataAccessException e) {
+            return false;
+        }
+    }
+
+    /** Oxirgi belgidan beri o'tgan soniyalar yoki {@link #NEVER}. Ikkala vaqt ham Redis soatidan: serverlar soati farq qilsa ham to'g'ri. */
+    static long workerSilence(StringRedisTemplate redis) {
+        Set<TypedTuple<String>> last = redis.opsForZSet().reverseRangeWithScores(WORKERS, 0, 0);
+        Long now = redis.execute((RedisCallback<Long>) connection -> connection.serverCommands().time());
+        if (last == null || last.isEmpty() || now == null) {
+            return NEVER;
+        }
+        return Math.max(0, (now - last.iterator().next().getScore().longValue()) / 1000);
     }
 
     @Override

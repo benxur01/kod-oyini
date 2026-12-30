@@ -21,7 +21,12 @@ const student = (over: Partial<StateResponse> = {}) =>
   response({ me: { playerId: 'p', nickname: 'Sevara', score: 0, streak: 0, submitted: false, result: null }, ...over });
 const player = { id: 'p', nickname: 'Sevara', ready: false, connected: true };
 const teacher = (over: Partial<StateResponse> = {}) =>
-  response({ host: { players: [{ ...player, score: 700 }], submitted: 0, gradedCount: 0, reveal: null, scoreboard: null }, ...over });
+  response({
+    host: {
+      players: [{ ...player, score: 700 }], submitted: 0, gradedCount: 0, reveal: null, scoreboard: null, joinCode: 'kod', joinAddress: null,
+      judgeWorking: true,
+    }, ...over,
+  });
 
 const event = (channel: Incoming['channel'], type: string, seq: number, data: object): Action =>
   ({ type: 'event', incoming: { channel, event: { type, seq, data, gameId: 'g', serverTime: T0 } } as unknown as Incoming });
@@ -114,6 +119,15 @@ describe('tartib raqami', () => {
   it("shaxsiy natija umumiy hodisadan oldin kelsa ham oraliq hisoblanadi", () => {
     expect(run(snapshot(student()), event('result', 'REVEAL', 6, round)).gap).toBe(true);
     expect(run(snapshot(teacher()), event('host', 'ANSWER_COUNT', 6, { submitted: 1, players: 1 })).gap).toBe(true);
+  });
+
+  it("REVEAL dan keyin darhol kimdir kirsa ham shaxsiy natija va o'qituvchi natijasi yo'qolmaydi", () => {
+    const opened = { status: 'GRADING', index: 0, task, seq: 7 } as const;
+    const joined = [event('game', 'REVEAL', 8, {}), event('game', 'LOBBY', 9, { playerCount: 2, locked: false })];
+    const me = run(snapshot(student(opened)), ...joined, event('result', 'REVEAL', 8, round));
+    expect(me).toMatchObject({ gap: false, state: { status: 'REVEAL', seq: 9, me: { score: 1900, round } } });
+    const reveal = { index: 0, correct: 1, partial: 0, wrong: 0, skipped: 0, missing: 0, ungraded: 0, solution: 'x = 1' };
+    expect(run(snapshot(teacher(opened)), ...joined, event('host', 'REVEAL', 8, reveal)).state?.host?.reveal).toEqual(reveal);
   });
 
   it("holat kelguncha hodisalar yig'iladi va javobdan keyin qo'llanadi", () => {

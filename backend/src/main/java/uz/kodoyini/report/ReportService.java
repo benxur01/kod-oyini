@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -59,8 +60,9 @@ public class ReportService {
         List<PlayerRow> playerRows = IntStream.range(0, ordered.size()).mapToObj(i -> {
             Player p = ordered.get(i);
             List<ReportRow> own = byPlayer.getOrDefault(p.getId(), List.of());
-            long expected = tasks.stream().filter(t -> p.wasPresentAt(t.revealedAt())).count();
-            Counts c = Counts.of(own, expected);
+            Set<UUID> answered = own.stream().map(ReportRow::gameTaskId).collect(Collectors.toSet());
+            Counts c = Counts.of(own, tasks.stream()
+                    .filter(t -> p.wasPresentAt(t.closedAt()) && !answered.contains(t.id())).count());
             return new PlayerRow(i + 1, p.getNickname(), p.getScore(), c.of(SubmissionStatus.CORRECT),
                     c.of(SubmissionStatus.PARTIAL), c.of(SubmissionStatus.WRONG), c.of(SubmissionStatus.SKIPPED),
                     c.missing(), c.of(SubmissionStatus.UNGRADED));
@@ -68,8 +70,9 @@ public class ReportService {
 
         List<TaskRow> taskRows = tasks.stream().map(t -> {
             List<ReportRow> own = byTask.getOrDefault(t.id(), List.of());
-            long expected = ordered.stream().filter(p -> p.wasPresentAt(t.revealedAt())).count();
-            Counts c = Counts.of(own, expected);
+            Set<UUID> answered = own.stream().map(ReportRow::playerId).collect(Collectors.toSet());
+            Counts c = Counts.of(own, ordered.stream()
+                    .filter(p -> p.wasPresentAt(t.closedAt()) && !answered.contains(p.getId())).count());
             return new TaskRow(t.position(), t.title(), c.of(SubmissionStatus.CORRECT), c.of(SubmissionStatus.PARTIAL),
                     c.of(SubmissionStatus.WRONG), c.of(SubmissionStatus.SKIPPED), c.missing(),
                     c.of(SubmissionStatus.UNGRADED), averageSeconds(t, own));
@@ -81,10 +84,10 @@ public class ReportService {
 
     private record Counts(Map<SubmissionStatus, Long> byStatus, int missing) {
 
-        static Counts of(List<ReportRow> rows, long expected) {
+        static Counts of(List<ReportRow> rows, long missing) {
             return new Counts(rows.stream().collect(Collectors.groupingBy(ReportRow::status,
                     () -> new EnumMap<>(SubmissionStatus.class), Collectors.counting())),
-                    (int) Math.max(0, expected - rows.size()));
+                    (int) missing);
         }
 
         int of(SubmissionStatus status) {

@@ -2,12 +2,13 @@ import { create as createQr } from 'qrcode';
 import { useMemo, useState } from 'react';
 import type { HostPlayer } from '../api/types';
 import { Button } from '../ui/controls';
-import { PinDisplay, Sticker } from '../ui/display';
+import { Badge, PinDisplay, Sticker } from '../ui/display';
 import { Icon, Spinner } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { useOnline } from '../ui/surface';
 import { teacherApi } from './api';
 import type { StageProps } from './GamePage';
+import { LockButton } from './PlayersDialog';
 import { SoundButton, Stage } from './Stage';
 
 const MANY = 30;
@@ -15,10 +16,15 @@ const MANY = 30;
 export function Lobby({ state, controls, onLeave }: StageProps) {
   const [kicking, setKicking] = useState<HostPlayer | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [warning, setWarning] = useState(false);
   const players = state.host?.players ?? [];
   const { locked, gameId, pin } = state;
   const { busy, failure, run, send } = controls;
   const many = players.length > MANY;
+  const judgeWorking = state.host?.judgeWorking ?? true;
+  // O'qituvchi saytni localhost dan ochgan bo'lishi mumkin: telefonlarga kerakli manzilni server biladi.
+  const address = state.host?.joinAddress ?? location.origin;
+  const link = `${address}/?${new URLSearchParams({ pin, kod: state.host?.joinCode ?? '' })}`;
 
   const kick = async (player: HostPlayer) => {
     setKicking(null);
@@ -34,25 +40,27 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
       <Stage background="lime" className={`lobby ${many ? 'lobby--kop' : ''}`} failure={failure}
         head={<>
           <div className="lobby__pin">
-            <p className="h2">Telefonda oching: <span className="lobby__url">{location.host}</span></p><PinDisplay pin={pin} />
+            <p className="h2">Telefonda oching: <span className="lobby__url">{address.replace(/^https?:\/\//, '')}</span></p><PinDisplay pin={pin} />
           </div>
-          <QrCard text={`${location.origin}/?pin=${pin}`} />
+          <QrCard text={link} />
         </>}
         foot={<>
-          <Button icon={locked ? 'unlock' : 'lock'} network busy={busy === 'lock'} aria-pressed={locked}
-            onClick={() => void run('lock', () => teacherApi.lock(gameId, !locked))}>
-            {locked ? 'Qulfni ochish' : 'Xonani qulflash'}
-          </Button>
+          <LockButton state={state} controls={controls} />
           <SoundButton />
           <Button kind="link" onClick={() => setCancelling(true)}>Bekor qilish</Button>
           <div className="stage__cta">
-            <Button kind="primary" big icon="play" network busy={busy === 'start'} disabled={!players.length} onClick={() => void send('start')}>O'yinni boshlash</Button>
+            <Button kind="primary" big icon="play" network busy={busy === 'start'} disabled={!players.length}
+              onClick={() => judgeWorking ? void send('start') : setWarning(true)}>O'yinni boshlash</Button>
           </div>
         </>}>
         <div className="row row--between lobby__info">
           <h1 className="h2" aria-live="polite">{players.length ? `${players.length} o'quvchi kirdi` : 'Hali hech kim kirmadi'}</h1>
-          {locked ? <Sticker color="coral" icon="lock">Xona qulflangan, yangi o'quvchi kira olmaydi</Sticker>
-            : players.some(player => !player.ready) && <p className="row small strong"><Spinner />Shu belgi bor o'quvchida Python hali yuklanmoqda</p>}
+          <div className="row">
+            {locked ? <Sticker color="coral" icon="lock">Xona qulflangan, yangi o'quvchi kira olmaydi</Sticker>
+              : players.some(player => !player.ready) && <p className="row small strong"><Spinner />Shu belgi bor o'quvchida Python hali yuklanmoqda</p>}
+            {judgeWorking ? <Badge tone="ok" icon="check">Tekshiruvchi ishlayapti</Badge>
+              : <Sticker color="coral" icon="warn">Kod tekshiruvchi ishlamayapti</Sticker>}
+          </div>
         </div>
         {players.length ? (
           <div className={`chips ${many ? 'chips--many' : ''}`}>
@@ -61,9 +69,17 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
         ) : <p className="lead">PIN kodni kiriting yoki QR kodni skaner qiling. Ismlar shu yerda chiqadi.</p>}
       </Stage>
       {kicking && (
-        <Modal title={`${kicking.nickname} chiqarilsinmi?`} text="U o'yindan chiqadi. PIN bilan yana kirishi mumkin." onClose={() => setKicking(null)}>
+        <Modal title={`${kicking.nickname} chiqarilsinmi?`} text="U o'yindan chiqadi. Boshqa taxallus bilan yana kirishi mumkin." onClose={() => setKicking(null)}>
           <div className="modal__acts">
             <Button kind="danger" network onClick={() => void kick(kicking)}>Chiqarish</Button><Button onClick={() => setKicking(null)}>Qoldirish</Button>
+          </div>
+        </Modal>
+      )}
+      {warning && (
+        <Modal title="Kod tekshiruvchi ishlamayapti" onClose={() => setWarning(false)}
+          text="Hozir boshlasangiz, javoblar tekshirilmasligi mumkin: ularga 0 ball beriladi, faqat seriya saqlanadi. Bir daqiqa kutib ko'ring yoki sayt egasiga xabar bering.">
+          <div className="modal__acts">
+            <Button kind="danger" network onClick={() => { setWarning(false); void send('start'); }}>Baribir boshlash</Button><Button onClick={() => setWarning(false)}>Kutish</Button>
           </div>
         </Modal>
       )}

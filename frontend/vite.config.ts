@@ -37,6 +37,9 @@ function pyodide(): Plugin {
   };
 }
 
+/** O'quvchi kodi ishlaydigan worker alohida papkada: unga boshqa CSP beriladi. */
+const WORKER_PATH = '/python/';
+
 /** README dagi sarlavhalar bilan bir xil bo'lsin: haqiqiy serverda ham shular turadi. */
 const SECURITY_HEADERS = {
   'Content-Security-Policy': [
@@ -56,14 +59,34 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+/** Worker faqat Python fayllarini yuklaydi: `/api` ga so'rov ham, boshqa skript ham brauzerning o'zida to'xtaydi. */
+const workerPolicy = (origin: string) =>
+  `default-src 'none'; script-src 'wasm-unsafe-eval' ${origin}/pyodide/; connect-src ${origin}/pyodide/`;
+
+/** `preview.headers` hamma faylga bitta qiymat beradi, bu yerda esa CSP yo'lga bog'liq. */
+function securityHeaders(): Plugin {
+  return {
+    name: 'kod-oyini:sarlavhalar',
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
+        if (request.url?.startsWith(WORKER_PATH)) {
+          response.setHeader('Content-Security-Policy', workerPolicy(`http://${request.headers.host}`));
+        }
+        next();
+      });
+    },
+  };
+}
+
 const proxy = { '/api': BACKEND, '/ws': { target: BACKEND, ws: true } };
 
 export default defineConfig({
-  plugins: [react(), pyodide()],
+  plugins: [react(), pyodide(), securityHeaders()],
   define: { __PYODIDE_URL__: JSON.stringify(PYODIDE_PATH) },
   server: { port: 5173, strictPort: true, proxy },
-  preview: { port: 4173, proxy, headers: SECURITY_HEADERS },
-  worker: { format: 'es' },
+  preview: { port: 4173, proxy },
+  worker: { format: 'es', rolldownOptions: { output: { entryFileNames: `${WORKER_PATH.slice(1)}[name]-[hash].js` } } },
   build: { target: ['chrome111', 'safari16.4', 'firefox115'], chunkSizeWarningLimit: 600 },
   test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], restoreMocks: true },
 });

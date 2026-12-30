@@ -14,6 +14,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import uz.kodoyini.MutableClock;
+import uz.kodoyini.auth.JwtService;
+import uz.kodoyini.common.AppProperties;
 import uz.kodoyini.game.GameEventPublisher.Outgoing;
 import uz.kodoyini.game.GameSignals.DeadlineChanged;
 import uz.kodoyini.quiz.Task;
@@ -80,7 +82,9 @@ class EngineHarness {
         };
         engine = new GameEngine(gameTasks, quizTasks, playerRepository, submissions,
                 new GameEventPublisher(events, null), events, clock);
-        states = new StateService(games, gameTasks, playerRepository, submissions, quizTasks, clock);
+        states = new StateService(games, gameTasks, playerRepository, submissions, quizTasks,
+                new JoinCodes(new JwtService("x".repeat(32), clock)),
+                new AppProperties(List.of(), "https://oyin.example", false), clock);
     }
 
     private static Task quizTask(int position) {

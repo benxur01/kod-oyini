@@ -307,3 +307,112 @@ test("parolni tiklash va ikki oynada bir vaqtda yangilash", async ({ room }) => 
   for (let i = 0; i < 5; i++) await page.reload({ waitUntil: 'commit' });
   await expect(page.getByRole('heading', { name: "O'yinlarim" })).toBeVisible();
 });
+
+test("QR havolasidagi kod bilan kiriladi, eskirgan kodda PIN ning o'zi yetadi", async ({ room }) => {
+  const teacher = await room.teacher();
+  await teacher.createQuiz('Sinov', ['Birinchi klass']);
+  await teacher.startGame('Sinov');
+  const { host } = await teacher.state();
+  // Lobbidagi manzil backenddagi PUBLIC_URL dan
+  expect(host!.joinAddress).toBe(new URL(teacher.page.url()).origin);
+  await expect(teacher.page.locator('.lobby__url')).toHaveText(new URL(host!.joinAddress!).host);
+  for (const [name, code] of [['Sevara', host!.joinCode!], ['Jasur', 'eskirgan']] as const) {
+    const page = await room.open({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    const sent = page.waitForRequest('**/api/games/join');
+    await page.goto(`/?pin=${teacher.pin}&kod=${code}`);
+    await page.getByLabel('Taxallus').fill(name);
+    await page.getByRole('button', { name: 'Kirish' }).click();
+    expect((await sent).postDataJSON()).toEqual({ pin: teacher.pin, nickname: name, code });
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  }
+});
+
+test("o'yin paytida soxta ismlar ro'yxatdan chiqariladi, savol ularni kutmaydi", async ({ room }) => {
+  room.expected.push(/409/);
+  const [teacher, sevara, soxta] = await question(room, ['Sevara', 'Soxta 1']) as [Teacher, Student, Student];
+  const { page } = teacher;
+  for (const nickname of ['Soxta 2', 'Soxta 3']) {
+    expect((await page.request.post('/api/games/join', { data: { pin: teacher.pin, nickname } })).status()).toBe(201);
+  }
+  await teacher.press("Ro'yxat");
+  const dialog = page.getByRole('dialog', { name: "O'quvchilar: 4" });
+  await expect(dialog.getByText('Soxta 3')).toBeVisible();
+  await expect(dialog.getByText('Uzilgan')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Xonani qulflash' }).click();
+  await expect(dialog.getByText("Xona qulflangan: yangi o'quvchi kira olmaydi.")).toBeVisible();
+  expect((await page.request.post('/api/games/join', { data: { pin: teacher.pin, nickname: 'Soxta 4' } })).status()).toBe(409);
+
+  await dialog.getByRole('button', { name: 'Soxta 2: chiqarish' }).click();
+  await page.getByRole('dialog', { name: 'Soxta 2 chiqarilsinmi?' }).getByRole('button', { name: 'Chiqarish' }).click();
+  await expect(page.getByRole('dialog', { name: "O'quvchilar: 3" })).toBeVisible();
+
+  await sevara.type(teacher.tasks[0]!.solution);
+  await sevara.send();
+  await expect(sevara.heading('Javob yuborildi')).toBeVisible(); // hali ikki soxta ism kutilmoqda
+  const list = page.getByRole('dialog', { name: "O'quvchilar: 3" });
+  await list.getByRole('checkbox', { name: 'Soxta 1' }).check();
+  await list.getByRole('checkbox', { name: /Soxta 3/ }).check();
+  await list.getByRole('button', { name: 'Chiqarish (2)' }).click();
+  await page.getByRole('dialog', { name: "2 o'quvchi chiqarilsinmi?" }).getByRole('button', { name: 'Chiqarish' }).click();
+
+  await expect(soxta.heading("Siz o'yindan chiqarildingiz")).toBeVisible();
+  await expect(sevara.heading("To'g'ri!")).toBeVisible();
+  // Bosqich almashsa ham ro'yxat ochiq qoladi, natija va reytingda ham ochiladi
+  await expect(page.getByRole('dialog', { name: "O'quvchilar: 1" })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.statbar__num')).toHaveText(['1', '0', '0']);
+  await teacher.press("Ro'yxat");
+  await page.getByRole('button', { name: 'Yopish' }).click();
+  await teacher.press('Reytingni ochish');
+  await expect(page.locator('.board__name')).toHaveText(['Sevara']);
+  await teacher.press("Ro'yxat");
+  await expect(page.getByRole('dialog', { name: "O'quvchilar: 1" })).toBeVisible();
+});
+
+test("tekshiruvchi ishlamasa lobbida ko'rinadi va boshlashdan oldin ogohlantiradi", async ({ room }) => {
+  const teacher = await room.teacher();
+  const { page } = teacher;
+  await teacher.createQuiz('Sinov', ['Birinchi klass']);
+  let working = false;
+  await page.route('**/api/games/*/state', async route => {
+    const response = await route.fetch();
+    const body = await response.json() as { host: object };
+    await route.fulfill({ response, json: { ...body, host: { ...body.host, judgeWorking: working } } });
+  });
+  await teacher.startGame('Sinov');
+  await room.student('Sevara', teacher.pin);
+  await expect(page.getByText('Kod tekshiruvchi ishlamayapti')).toBeVisible();
+  await teacher.press("O'yinni boshlash");
+  const dialog = page.getByRole('dialog', { name: 'Kod tekshiruvchi ishlamayapti' });
+  await expect(dialog.getByText('ularga 0 ball beriladi, faqat seriya saqlanadi')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Kutish' }).click();
+  expect((await teacher.state()).status).toBe('LOBBY');
+  working = true;
+  await expect(page.getByText('Tekshiruvchi ishlayapti')).toBeVisible({ timeout: 15_000 });
+  await teacher.begin();
+});
+
+test("hisobot o'chiriladi, savollar qoladi", async ({ room }) => {
+  const [teacher, sevara] = await question(room, ['Sevara'], ['Birinchi klass']) as [Teacher, Student];
+  const { page } = teacher;
+  await sevara.skip();
+  await expect(page.getByText('1 tasi')).toHaveCount(0);
+  await teacher.press('Reytingni ochish');
+  await teacher.press("G'oliblarni ko'rsatish");
+  await teacher.press('Hisobotni ochish');
+  await expect(page.getByRole('heading', { name: 'Hisobot: Sinov' })).toBeVisible();
+  const path = page.url();
+  await teacher.press("Hisobotni o'chirish");
+  const dialog = page.getByRole('dialog', { name: "Hisobot o'chirilsinmi?" });
+  await expect(dialog.getByRole('button', { name: 'Qoldirish' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Qoldirish' }).click();
+  await expect(page.getByRole('heading', { name: 'Hisobot: Sinov' })).toBeVisible();
+  await teacher.press("Hisobotni o'chirish");
+  await dialog.getByRole('button', { name: "O'chirish", exact: true }).click();
+  await expect(page.getByRole('heading', { name: "Hali hisobot yo'q" })).toBeVisible();
+  room.expected.push(/404/);
+  await page.goto(path);
+  await expect(page.getByRole('heading', { name: 'Hisobot topilmadi' })).toBeVisible();
+  await page.goto('/oqituvchi');
+  await expect(page.getByRole('button', { name: 'Boshlash: Sinov' })).toBeEnabled();
+});

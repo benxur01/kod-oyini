@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisCallback;
 import tools.jackson.databind.JsonNode;
@@ -46,6 +47,33 @@ class GameRecoveryIT extends IntegrationTest {
         clock.advance(Duration.ofSeconds(123));
         awaitStatus(teacher, id, "REVEAL");
         assertThat(state(id, ali).get("me").get("score").asInt()).isBetween(950, 1000);
+    }
+
+    /** Server savol tugashiga 2 soniya qolganda yondi: o'sha orada kutib turgan javob rad etilmaydi, tezlik balisiz olinadi. */
+    @Test
+    void answerWaitingForTheRestartedServerIsNotLost() {
+        Teacher teacher = teacher();
+        JsonNode game = game(teacher, quiz(teacher, 1));
+        String id = game.get("id").asString();
+        Student ali = join(game.get("pin").asString(), "Ali");
+        join(game.get("pin").asString(), "Vali");
+        String task = startFirstQuestion(teacher, id);
+        clock.advance(Duration.ofSeconds(117));
+
+        gameClock.recover();
+        clock.advance(Duration.ofSeconds(12));
+
+        submit(ali, task, SOLUTION).expect(202);
+        awaitAnswerStatus(id, "CORRECT");
+        clock.advance(Duration.ofSeconds(12));
+        awaitStatus(teacher, id, "REVEAL");
+        assertThat(state(id, ali).get("me").get("score").asInt()).isEqualTo(500);
+    }
+
+    /** Aks holda ilk so'rovlar tiklanmagan o'yinga tushib, TOO_LATE olardi. */
+    @Test
+    void recoveryRunsBeforeTheWebServerStarts() {
+        assertThat(gameClock.getPhase()).isLessThan(WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE);
     }
 
     @Test

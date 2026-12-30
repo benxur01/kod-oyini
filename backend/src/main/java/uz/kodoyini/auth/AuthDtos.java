@@ -10,19 +10,22 @@ import java.util.UUID;
 /** /api/auth so'rov va javoblari. */
 final class AuthDtos {
 
+    /** RFC 5321: bundan uzun manzilga xat yetib bormaydi. */
+    static final int MAX_EMAIL = 254;
+
     private AuthDtos() {
     }
 
     record RegisterRequest(
-            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Email @Size(max = MAX_EMAIL) String email,
             @ValidPassword String password,
             @NotBlank @Size(max = 80) String name) {
     }
 
-    record LoginRequest(@NotBlank String email, @NotNull String password) {
+    record LoginRequest(@NotBlank @Size(max = MAX_EMAIL) String email, @NotNull String password) {
     }
 
-    record ForgotRequest(String email) {
+    record ForgotRequest(@Size(max = MAX_EMAIL) String email) {
     }
 
     record ResetRequest(@NotBlank String token, @ValidPassword String password) {

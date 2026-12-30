@@ -21,6 +21,9 @@ public interface Judge {
      */
     CompletableFuture<List<TestOutcome>> check(JudgeRequest request);
 
+    /** Tekshiruvchi hozir javob beradimi: o'qituvchi o'yinni boshlashdan oldin biladi. */
+    boolean isWorking();
+
     /** @return shulardan qaysilari tekshiruvchiga yetmagan yoki yo'lda yo'qolgan: ularni qayta berish kerak */
     default List<UUID> lost(List<UUID> submissionIds) {
         return List.of();

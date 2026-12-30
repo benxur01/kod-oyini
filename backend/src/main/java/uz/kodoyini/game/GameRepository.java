@@ -1,6 +1,7 @@
 package uz.kodoyini.game;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import uz.kodoyini.game.GameDtos.GameSummary;
 
@@ -51,6 +53,22 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
                 or (:finished = true and g.status = uz.kodoyini.game.GameStatus.FINISHED and g.startedAt is not null))
             """)
     Page<GameSummary> search(UUID teacherId, boolean anyQuiz, UUID quizId, boolean open, boolean finished, Pageable page);
+
+    @Query("select count(g.id) from Game g where g.teacherId = :teacherId and g.status <> uz.kodoyini.game.GameStatus.FINISHED")
+    int countOpen(UUID teacherId);
+
+    /**
+     * Eng eskilaridan bir bo'lak. Savollar, o'quvchilar va javoblar bazada CASCADE bilan o'chadi. Shu payt boshqa
+     * tranzaksiyada turgan o'yin keyingi safarga qoladi, ikki marta ishlasa ham zarari yo'q.
+     */
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            with old as materialized (
+                select id from game where status = 'FINISHED' and finished_at < :before
+                order by finished_at limit :batch for update skip locked)
+            delete from game g using old where g.id = old.id
+            """)
+    int deleteFinishedBefore(Instant before, int batch);
 
     Optional<Game> findByIdAndTeacherId(UUID id, UUID teacherId);
 

@@ -15,4 +15,9 @@ class UnavailableJudge implements Judge {
     public CompletableFuture<List<TestOutcome>> check(JudgeRequest request) {
         return CompletableFuture.completedFuture(List.of());
     }
+
+    @Override
+    public boolean isWorking() {
+        return false;
+    }
 }

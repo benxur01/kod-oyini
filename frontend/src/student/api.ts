@@ -1,11 +1,13 @@
 import { request } from '../api/http';
 import type { JoinResponse, StateResponse, SubmissionInput } from '../api/types';
 
-export const join = (pin: string, nickname: string) =>
-  request<JoinResponse>('POST', '/api/games/join', { body: { pin, nickname } });
+/** @param code QR havolasidagi kod, PIN qo'lda yozilgan bo'lsa bo'sh */
+export const join = (pin: string, code: string, nickname: string) =>
+  request<JoinResponse>('POST', '/api/games/join', { body: { pin, nickname, ...(code && { code }) } });
 
 /** Shu PIN bilan kirish mumkinmi. Xatolari `join` niki bilan bir xil. */
-export const checkPin = (pin: string) => request<void>('GET', `/api/games/pin/${pin}`);
+export const checkPin = (pin: string, code: string) =>
+  request<void>('GET', `/api/games/pin/${pin}${code && `?${new URLSearchParams({ code })}`}`);
 
 export const playerHeaders = (token: string) => ({ 'X-Player-Token': token });
 

@@ -36,6 +36,11 @@ class FakeJudge implements Judge {
                 : new TestOutcome(Reason.DIFFERENT, "soxta natija")).toList());
     }
 
+    @Override
+    public boolean isWorking() {
+        return true;
+    }
+
     private static String normalize(String code) {
         return code.replaceAll("\\s+", " ").strip();
     }

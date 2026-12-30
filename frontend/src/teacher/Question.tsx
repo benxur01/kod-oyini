@@ -7,7 +7,7 @@ import { Cells, CountNumber, Notice, PinDisplay, Skeleton } from '../ui/display'
 import { Spinner } from '../ui/Icon';
 import { TimerBar } from '../ui/Timer';
 import type { StageProps } from './GamePage';
-import { QuestionHead, SoundButton, Stage } from './Stage';
+import { PlayersButton, QuestionHead, SoundButton, Stage } from './Stage';
 
 export function CountdownStage({ client, state }: StageProps) {
   const now = useServerNow(client, true, 100);
@@ -22,7 +22,7 @@ export function CountdownStage({ client, state }: StageProps) {
 
 const ALARM_SECONDS = 5;
 
-export function QuestionStage({ client, state, controls }: StageProps) {
+export function QuestionStage({ client, state, controls, onPlayers }: StageProps) {
   const { task, host } = state;
   const grading = state.status === 'GRADING';
   const now = useServerNow(client, !grading);
@@ -46,12 +46,14 @@ export function QuestionStage({ client, state, controls }: StageProps) {
   const { players, submitted, graded, delayed } = host;
   const foot = grading ? (
     <>
-      {delayed && <div className="grow"><Notice tone="warn">Tekshiruv kechikyapti. Hech kim ball yo'qotmaydi, javoblar saqlangan.</Notice></div>}
+      {delayed && <div className="grow"><Notice tone="warn">Tekshiruv kechikyapti, javoblar saqlangan. Tekshirib bo'lmagan javobga 0 ball beriladi, seriya saqlanadi.</Notice></div>}
       <div className="sent card"><p className="row sent__txt" role="status"><Spinner /><span>{graded} / {submitted} tekshirildi</span></p><Cells parts={[[graded, 'c-ok']]} total={submitted} /></div>
+      <PlayersButton onClick={onPlayers} />
     </>
   ) : (
     <>
       <div className="sent card"><p className="sent__txt" role="status">{submitted} / {players.length} yubordi</p><Cells parts={[[submitted, 'c-in']]} total={players.length} /></div>
+      <PlayersButton onClick={onPlayers} />
       <Button kind="primary" icon="clock" network busy={controls.busy === 'stop'} onClick={() => void controls.send('stop')}>Vaqtni tugatish</Button>
     </>
   );

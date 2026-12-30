@@ -20,7 +20,11 @@ Kerak: Docker, Node.js 22.12 yoki yangiroq.
 2. `docker compose up -d --build`
 3. `cd frontend && npm install && npm run dev`, keyin http://localhost:5173
 
+Telefonlardan kirish uchun `.env` dagi `PUBLIC_URL` saytning haqiqiy manzili bo'lsin: lobbidagi QR kod shundan yasaladi.
+
 Haqiqiy tekshiruvchini ulash: `judge/README.md`. Testlar: `backend/README.md`, `frontend/README.md`.
+
+Haqiqiy serverda veb-server qaysi sarlavhalarni berishi (o'quvchi kodi ishlaydigan `/python/` papkasiniki alohida): `frontend/README.md`, "Sarlavhalar".
 
 **Diqqat:** tayyor 50 topshiriqning yechimlari va yashirin testlari ham shu repoda ochiq turibdi. Baho uchun o'zingiz tuzgan savollardan foydalaning.
 

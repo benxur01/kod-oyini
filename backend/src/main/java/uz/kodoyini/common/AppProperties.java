@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * @param allowedOrigins frontend manzillari: CORS, WebSocket va Origin tekshiruvi uchun
- * @param publicUrl      frontend manzili, parolni tiklash havolasi shundan yasaladi
+ * @param publicUrl      frontend manzili, parolni tiklash va o'yinga kirish havolalari shundan yasaladi
  * @param trustProxy     X-Forwarded-For ga ishonish (faqat o'zimizning proksi orqasida)
  */
 @ConfigurationProperties("app")

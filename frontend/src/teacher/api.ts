@@ -20,11 +20,13 @@ export const teacherApi = {
   state: (id: string) => session.call<StateResponse>('GET', `/api/games/${id}/state`),
   command: (id: string, action: HostAction, body: Command) => session.call<void>('POST', `/api/games/${id}/${action}`, { body }),
   lock: (id: string, locked: boolean) => session.call<void>('PUT', `/api/games/${id}/lock`, { body: { locked } }),
+  kickAll: (id: string, playerIds: string[]) => session.call<void>('POST', `/api/games/${id}/players/remove`, { body: { playerIds } }),
   kick: (id: string, playerId: string) => session.call<void>('DELETE', `/api/games/${id}/players/${playerId}`),
   submissions: (id: string, taskId: string) => session.call<TaskSubmissions>('GET', `/api/games/${id}/tasks/${taskId}/submissions`),
 
   games: (state: 'open' | 'finished', page: number, size: number) =>
     session.call<GamePage>('GET', `/api/games?${new URLSearchParams({ state, page: String(page), size: String(size) })}`),
+  deleteGame: (gameId: string) => session.call<void>('DELETE', `/api/games/${gameId}`),
   report: (gameId: string) => session.call<Report>('GET', `/api/games/${gameId}/report`),
   reportFile: (gameId: string, view: 'players' | 'tasks') =>
     session.call<Download>('GET', `/api/games/${gameId}/report?view=${view}`, { file: 'text/csv' }),

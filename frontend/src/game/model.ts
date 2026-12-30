@@ -20,6 +20,8 @@ export interface GameState {
   /** Faqat QUESTION, GRADING va REVEAL da */
   task: PublicTask | null;
   seq: number;
+  /** Shu bosqichni ochgan hodisa raqami. LOBBY (kimdir kirdi) `seq` ni oshiradi, lekin bosqichni almashtirmaydi. */
+  phaseSeq: number;
   me: Me | null;
   host: Host | null;
 }
@@ -45,6 +47,11 @@ export interface Host {
   reveal: HostReveal | null;
   scoreboard: Scoreboard | null;
   podium: Podium | null;
+  /** QR havolasidagi kod, tugagan o'yinda null */
+  joinCode: string | null;
+  /** O'quvchilar ochadigan sayt, serverda sozlanmagan bo'lsa null */
+  joinAddress: string | null;
+  judgeWorking: boolean;
 }
 
 export interface Model {
@@ -107,17 +114,18 @@ function onEvent(model: Model, incoming: Incoming): Model {
     if (event.seq > state.seq + 1) return { ...model, gap: true };
     return { ...model, state: onGameEvent({ ...state, seq: event.seq }, event) };
   }
-  // host va result hodisalari raqamni oshirmaydi: oldingi umumiy hodisa allaqachon kelgan bo'lishi kerak.
-  if (event.seq < state.seq) return model;
+  // host va result hodisalari raqamni oshirmaydi: oldingi umumiy hodisa allaqachon kelgan bo'lishi kerak. Ular
+  // boshqa yo'ldan keladi: REVEAL dan keyin darhol kimdir kirsa, uning LOBBY si shaxsiy natijadan oldin yetib keladi.
+  if (event.seq < state.phaseSeq) return model;
   if (event.seq > state.seq) return { ...model, gap: true };
   return { ...model, state: channel === 'host' ? onHostEvent(state, event) : onResultEvent(state, event) };
 }
 
-function onGameEvent(state: GameState, event: GameEvent): GameState {
+function onGameEvent(current: GameState, event: GameEvent): GameState {
+  if (event.type === 'LOBBY') return { ...current, locked: event.data.locked };
+  const state = { ...current, phaseSeq: event.seq };
   const { me, host } = state;
   switch (event.type) {
-    case 'LOBBY':
-      return { ...state, locked: event.data.locked };
     case 'COUNTDOWN':
       return {
         ...state, status: 'COUNTDOWN', index: event.data.index, total: event.data.total, title: event.data.title,
@@ -185,7 +193,7 @@ export function fromResponse(r: StateResponse): GameState {
   return {
     gameId: r.gameId, quizTitle: r.quizTitle, pin: r.pin, status: r.status, index: r.index, total: r.total,
     locked: r.locked, startsAt: time(r.startsAt), endsAt: time(r.endsAt), title: r.task?.title ?? '',
-    task: r.task && 'id' in r.task ? r.task : null, seq: r.seq,
+    task: r.task && 'id' in r.task ? r.task : null, seq: r.seq, phaseSeq: r.seq,
     me: r.me && {
       playerId: r.me.playerId, nickname: r.me.nickname, score: r.me.score, streak: r.me.streak, submitted: r.me.submitted,
       round: isFinal ? null : r.me.result as RoundResult | null,
@@ -196,6 +204,7 @@ export function fromResponse(r: StateResponse): GameState {
       reveal: r.host.reveal,
       scoreboard: isFinal ? null : r.host.scoreboard as Scoreboard | null,
       podium: isFinal ? r.host.scoreboard as Podium | null : null,
+      joinCode: r.host.joinCode, joinAddress: r.host.joinAddress, judgeWorking: r.host.judgeWorking,
     },
   };
 }

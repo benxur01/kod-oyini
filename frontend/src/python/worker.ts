@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import type { PyodideAPI } from 'pyodide';
+import { lockDown } from './lockdown';
 import type { RunRequest, WorkerMessage } from './protocol';
 
 declare const __PYODIDE_URL__: string;
@@ -47,8 +48,10 @@ const send = (message: WorkerMessage) => self.postMessage(message);
 
 async function load(): Promise<(source: string, full: string) => string> {
   const base = new URL(__PYODIDE_URL__, self.location.origin).href;
+  const finish = lockDown(self, base);
   const { loadPyodide } = await import(/* @vite-ignore */ `${base}pyodide.mjs`) as typeof import('pyodide');
   const python: PyodideAPI = await loadPyodide({ indexURL: base });
+  finish();
   python.runPython(RUNNER);
   return python.globals.get('run') as (source: string, full: string) => string;
 }

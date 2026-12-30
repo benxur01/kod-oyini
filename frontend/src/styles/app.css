@@ -102,3 +102,15 @@
 .table .num .table__sort { justify-content: flex-end; }
 .table__sort:focus-visible { outline-color: var(--yellow); outline-offset: -4px; }
 .table tbody th { max-width: 22rem; white-space: normal; overflow-wrap: anywhere; }
+
+/* O'yin paytidagi o'quvchilar ro'yxati */
+.roster { grid-template-rows: minmax(0, 1fr) auto auto; }
+.roster .picker { scroll-padding-top: 4rem; }
+.roster .picker__head { position: sticky; top: 0; z-index: 1; border-bottom: 2px solid var(--ink); }
+.roster__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.roster__row { display: flex; align-items: center; min-width: 0; padding-right: var(--s2); }
+.roster__row .picker__row { flex: 1; min-width: 0; font-weight: 600; }
+.roster__name { min-width: 0; overflow-wrap: anywhere; }
+.roster__off { position: relative; display: grid; margin-left: auto; color: var(--bad-text); }
+[data-yuza='proyektor'] .modal__box--wide { width: min(100%, 90rem); }
+[data-yuza='proyektor'] .roster__list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }

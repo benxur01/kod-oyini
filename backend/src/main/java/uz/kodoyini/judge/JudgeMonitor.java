@@ -1,15 +1,12 @@
 package uz.kodoyini.judge;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
-import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,14 +18,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.judge", havingValue = "redis")
 class JudgeMonitor {
 
-    static final String WORKERS = "judge:workers";
     private static final Logger log = LoggerFactory.getLogger(JudgeMonitor.class);
-    private static final long SILENT_SECONDS = 10;
-    private static final long NEVER = -1;
 
     private final StringRedisTemplate redis;
     private final AtomicLong queueSize = new AtomicLong();
-    private final AtomicLong silence = new AtomicLong(NEVER);
+    private final AtomicLong silence = new AtomicLong(RedisJudge.NEVER);
     private Boolean alive;
 
     JudgeMonitor(StringRedisTemplate redis, MeterRegistry meters) {
@@ -42,11 +36,11 @@ class JudgeMonitor {
         try {
             Long size = redis.opsForStream().size(RedisJudge.JOBS);
             queueSize.set(size == null ? 0 : size);
-            silence.set(secondsSinceLastSign());
+            silence.set(RedisJudge.workerSilence(redis));
         } catch (DataAccessException e) {
-            silence.set(NEVER);
+            silence.set(RedisJudge.NEVER);
         }
-        boolean now = silence.get() != NEVER && silence.get() <= SILENT_SECONDS;
+        boolean now = silence.get() != RedisJudge.NEVER && silence.get() <= RedisJudge.SILENT_SECONDS;
         if (alive == null || alive != now) {
             alive = now;
             if (now) {
@@ -56,15 +50,5 @@ class JudgeMonitor {
                         + "javoblar UNGRADED bo'ladi.", queueSize);
             }
         }
-    }
-
-    /** Ikkala vaqt ham Redis soatidan: serverlar soati farq qilsa ham to'g'ri. */
-    private long secondsSinceLastSign() {
-        Set<TypedTuple<String>> last = redis.opsForZSet().reverseRangeWithScores(WORKERS, 0, 0);
-        Long now = redis.execute((RedisCallback<Long>) connection -> connection.serverCommands().time());
-        if (last == null || last.isEmpty() || now == null) {
-            return NEVER;
-        }
-        return Math.max(0, (now - last.iterator().next().getScore().longValue()) / 1000);
     }
 }

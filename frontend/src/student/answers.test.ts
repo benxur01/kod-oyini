@@ -63,6 +63,21 @@ describe('AnswerBox', () => {
     expect(box.getAnswer()?.status).toBe('delivered');
   });
 
+  /** Serverdagi chegara: 10 soniyada 10 ta (RateLimiter). */
+  it("server \"ko'p urinish\" desa javob tashlanmaydi, oyna tugagach yetib boradi", async () => {
+    const opensAt = Date.now() + 9_500;
+    post.mockImplementation(() => Date.now() < opensAt ? Promise.reject(new ApiError(429, 'RATE_LIMITED', '', {}, 10)) : Promise.resolve());
+    const box = create();
+    box.submit(question, 'kod', true);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(box.getAnswer()).toMatchObject({ code: 'kod', status: 'pending' });
+    expect(loadAnswer(store, 'g')).toMatchObject({ code: 'kod', status: 'pending' });
+    expect(post.mock.calls.length).toBeLessThanOrEqual(10);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(box.getAnswer()?.status).toBe('delivered');
+    expect(onSettled).toHaveBeenCalledOnce();
+  });
+
   it("sahifa yangilansa kutib turgan javob yuboriladi", async () => {
     post.mockRejectedValueOnce(new NetworkError());
     const before = create();

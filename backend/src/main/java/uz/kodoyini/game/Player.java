@@ -41,8 +41,8 @@ public class Player {
     }
 
     /** Savol yopilganda o'yinda bo'lganmi: keyin kirgan o'quvchiga u savol "javobsiz" deb yozilmaydi. */
-    public boolean wasPresentAt(Instant revealedAt) {
-        return !joinedAt.isAfter(revealedAt);
+    public boolean wasPresentAt(Instant closedAt) {
+        return !joinedAt.isAfter(closedAt);
     }
 
     public UUID getId() {

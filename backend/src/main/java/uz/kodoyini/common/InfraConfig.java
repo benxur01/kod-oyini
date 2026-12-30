@@ -35,12 +35,13 @@ class InfraConfig {
 
     @Bean
     Executor judgeExecutor() {
-        return pool("tekshiruv-", 4);
+        return pool("tekshiruv-", 4, Integer.MAX_VALUE);
     }
 
+    /** Navbat cheklangan: SMTP sekinlashsa yoki tiklash ko'p so'ralsa xotira to'lib ketmasin, ortig'i rad etiladi. */
     @Bean
     Executor mailExecutor() {
-        return pool("xat-", 2);
+        return pool("xat-", 2, 200);
     }
 
     /** Redis uzilib qolsa buyruqlar 2 soniyadan kutib turmasin: darhol xato, o'yin bazadan davom etadi. */
@@ -63,9 +64,11 @@ class InfraConfig {
         return source;
     }
 
-    private static ThreadPoolTaskExecutor pool(String name, int size) {
+    private static ThreadPoolTaskExecutor pool(String name, int size, int queue) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(size);
+        executor.setMaxPoolSize(size);
+        executor.setQueueCapacity(queue);
         executor.setThreadNamePrefix(name);
         return executor;
     }

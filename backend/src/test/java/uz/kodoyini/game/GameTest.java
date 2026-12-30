@@ -147,6 +147,24 @@ class GameTest {
         assertThat(game.acceptUntil()).isEqualTo(at(125));
     }
 
+    /** Server savol paytida o'chib yondi: kutib qolgan javoblarga vaqt beriladi, ko'p vaqt qolgan bo'lsa muddat o'zgarmaydi. */
+    @Test
+    void resumeLeavesTimeForAnswersSentWhileTheServerWasDown() {
+        Game early = in(QUESTION);
+        early.resume(at(60));
+        assertThat(early.getEndsAt()).isEqualTo(at(123));
+
+        Game overdue = in(QUESTION);
+        overdue.resume(at(140));
+        assertThat(overdue.getEndsAt()).isEqualTo(at(160));
+        assertThat(overdue.isDue(at(161.9))).isFalse();
+        assertThat(overdue.isDue(at(162))).isTrue();
+
+        Game grading = in(GRADING);
+        grading.resume(at(140));
+        assertThat(grading.getEndsAt()).isEqualTo(at(123));
+    }
+
     @Test
     void gradingDeadlines() {
         Game game = in(GRADING);

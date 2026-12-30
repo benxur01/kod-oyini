@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import uz.kodoyini.common.BodyLimitFilter;
 import uz.kodoyini.common.ErrorCode;
 import uz.kodoyini.common.Problems;
 import uz.kodoyini.game.PlayerAuth;
@@ -65,6 +66,7 @@ class SecurityConfig {
                         .jwt(j -> j.decoder(jwt).jwtAuthenticationConverter(token ->
                                 new JwtAuthenticationToken(token, AuthorityUtils.createAuthorityList("ROLE_" + TEACHER)))))
                 .addFilterBefore(new PlayerTokenFilter(playerAuth), AuthorizationFilter.class)
+                .addFilterAfter(new BodyLimitFilter(problems, "ROLE_" + TEACHER), AuthorizationFilter.class)
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(unauthenticated)
                         .accessDeniedHandler((request, response, denied) -> unauthenticated.commence(request, response, null)))

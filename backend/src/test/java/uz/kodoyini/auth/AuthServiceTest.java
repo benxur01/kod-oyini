@@ -35,8 +35,8 @@ class AuthServiceTest {
         assertThatThrownBy(() -> service.login(new LoginRequest(" A@B.uz ", password), "1.1.1.1"))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCode.BAD_CREDENTIALS));
-        verify(limiter).onLoginAttempt("a@b.uz");
-        verify(limiter, never()).onLoginSuccess(anyString());
+        verify(limiter).onLoginAttempt("a@b.uz", "1.1.1.1");
+        verify(limiter, never()).onLoginSuccess(anyString(), anyString());
         verify(refreshTokens, never()).issue(any(), any());
     }
 

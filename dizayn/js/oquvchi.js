@@ -94,7 +94,7 @@
       yuborildi: ['check', 'Javob yuborildi', "Vaqt tugashini kuting. Natija hammaga birga ochiladi.", '--ok'],
       tekshirilmoqda: ['', 'Kod tekshirilmoqda', 'Server kodingizni 3 ta testda sinamoqda.', '--white'],
       'vaqt-tugadi': ['clock', 'Vaqt tugadi', "Yozgan kodingiz o'zi yuborildi. Natijani kuting.", '--yellow'],
-      kechikdi: ['warn', 'Tekshiruv kechikyapti', "Kodingiz saqlangan, ball yo'qolmaydi. Shu sahifada kuting.", '--yellow'],
+      kechikdi: ['warn', 'Tekshiruv kechikyapti', "Kodingiz saqlangan. Shu sahifada kuting. Tekshirib bo'lmasa, seriyangiz saqlanadi.", '--yellow'],
       uzildi: ['offline', 'Natija kutilmoqda', "Javobingiz serverda. Internet qaytganda natija o'zi ochiladi.", '--white']
     }[h];
     return Sahifa(`<div class="bigicon" style="background:var(${rang})">${ikon ? ik(ikon) : spin()}</div><h1 class="h1" role="status">${sarlavha}</h1><p class="lead">${matn}</p>

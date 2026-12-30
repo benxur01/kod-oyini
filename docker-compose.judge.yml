@@ -3,6 +3,12 @@
 # Bitta kompyuterda asosiy loyiha bilan birga ishlatish: judge/README.md
 name: kod-oyini-judge
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   # O'quvchi kodi ishlaydigan image. Bu xizmat faqat uni yig'adi va darhol tugaydi, konteynerlarni worker yaratadi.
   sandbox:
@@ -11,6 +17,7 @@ services:
       context: ./judge
       target: sandbox
     entrypoint: ["python", "-V"]
+    logging: *logging
     network_mode: none
     restart: "no"
 
@@ -20,6 +27,7 @@ services:
       context: ./judge
       target: worker
     restart: unless-stopped
+    logging: *logging
     depends_on:
       sandbox:
         condition: service_completed_successfully

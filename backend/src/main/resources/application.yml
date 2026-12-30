@@ -71,5 +71,7 @@ app:
   public-url: ${PUBLIC_URL:}
   trust-proxy: ${TRUST_PROXY:false}
   mail-from: ${MAIL_FROM:}
+  # Tugagan o'yinlar shuncha oydan keyin o'quvchi va javoblari bilan o'chadi. 0: o'chirilmaydi
+  retention-months: ${RETENTION_MONTHS:12}
   # Kod tekshiruvchi: redis (alohida serverdagi judge/), none (hamma javob UNGRADED) yoki fake (faqat dev va test)
   judge: ${APP_JUDGE:redis}

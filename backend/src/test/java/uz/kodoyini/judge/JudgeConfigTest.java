@@ -75,6 +75,8 @@ class JudgeConfigTest {
 
     @Test
     void unavailableReportsUnavailable() {
+        assertThat(new UnavailableJudge().isWorking()).isFalse();
+        assertThat(new FakeJudge().isWorking()).isTrue();
         assertThat(new UnavailableJudge().check(new JudgeRequest(ID, "x", List.of(), "x")).join()).isEmpty();
         assertThat(new UnavailableJudge().judge(new JudgeRequest(ID, "x", List.of(), "x")).join())
                 .isEqualTo(new JudgeResult.Unavailable());

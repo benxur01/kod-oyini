@@ -31,6 +31,11 @@ class PasswordResetMailer {
         this.publicUrl = properties.publicUrl();
     }
 
+    /** dev da havola logga chiqadi, ya'ni tiklash ishlaydi. */
+    boolean isAvailable() {
+        return smtpConfigured || dev;
+    }
+
     void send(String email, String token) {
         // Token # dan keyin: brauzer uni serverga va Referer sarlavhasiga yubormaydi.
         String link = publicUrl + "/parol-tiklash#token=" + token;

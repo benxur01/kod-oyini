@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import uz.kodoyini.auth.TeacherId;
 import uz.kodoyini.common.ApiException;
 import uz.kodoyini.common.ClientIp;
+import uz.kodoyini.common.RateLimiter;
 import uz.kodoyini.game.GameDtos.Command;
 import uz.kodoyini.game.GameDtos.CreateGame;
 import uz.kodoyini.game.GameDtos.CreatedGame;
@@ -29,7 +30,9 @@ import uz.kodoyini.game.GameDtos.GamePage;
 import uz.kodoyini.game.GameDtos.JoinRequest;
 import uz.kodoyini.game.GameDtos.JoinResponse;
 import uz.kodoyini.game.GameDtos.LockRequest;
+import uz.kodoyini.game.GameDtos.RemovePlayers;
 import uz.kodoyini.game.GameDtos.StateResponse;
+import uz.kodoyini.judge.Judge;
 
 @RestController
 @RequestMapping("/api/games")
@@ -38,12 +41,17 @@ class GameController {
     private final GameService games;
     private final StateService states;
     private final Presence presence;
+    private final Judge judge;
+    private final RateLimiter limiter;
     private final ClientIp clientIp;
 
-    GameController(GameService games, StateService states, Presence presence, ClientIp clientIp) {
+    GameController(GameService games, StateService states, Presence presence, Judge judge, RateLimiter limiter,
+            ClientIp clientIp) {
         this.games = games;
         this.states = states;
         this.presence = presence;
+        this.judge = judge;
+        this.limiter = limiter;
         this.clientIp = clientIp;
     }
 
@@ -67,8 +75,8 @@ class GameController {
     /** O'quvchi taxallus yozishidan oldin: shu PIN bilan kirish mumkinmi. */
     @GetMapping("/pin/{pin}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void checkPin(@PathVariable String pin, HttpServletRequest request) {
-        games.checkPin(pin, clientIp.of(request));
+    void checkPin(@PathVariable String pin, @RequestParam(required = false) String code, HttpServletRequest request) {
+        games.checkPin(pin, code, clientIp.of(request));
     }
 
     @PostMapping("/join")
@@ -80,9 +88,10 @@ class GameController {
     @GetMapping("/{id}/state")
     StateResponse state(Authentication authentication, @PathVariable UUID id) {
         if (authentication.getPrincipal() instanceof PlayerPrincipal player) {
+            limiter.onPlayerState(player.playerId());
             return states.forPlayer(id, player);
         }
-        return states.forTeacher(id, UUID.fromString(authentication.getName()), presence.flags(id));
+        return states.forTeacher(id, UUID.fromString(authentication.getName()), presence.flags(id), judge.isWorking());
     }
 
     @PostMapping("/{id}/start")
@@ -121,12 +130,26 @@ class GameController {
         games.kick(teacherId, id, playerId);
     }
 
+    @PostMapping("/{id}/players/remove")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void kickAll(@TeacherId UUID teacherId, @PathVariable UUID id, @Valid @RequestBody RemovePlayers body) {
+        games.kickAll(teacherId, id, body.playerIds());
+    }
+
+    /** Hisobotni o'chirish, faqat tugagan o'yin. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@TeacherId UUID teacherId, @PathVariable UUID id) {
+        games.delete(teacherId, id);
+    }
+
     @PostMapping("/{id}/ready")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void ready(@AuthenticationPrincipal PlayerPrincipal player, @PathVariable UUID id) {
         if (!player.gameId().equals(id)) {
             throw ApiException.notFound();
         }
+        limiter.onPlayerReady(player.playerId());
         presence.ready(id, player.playerId());
     }
 }

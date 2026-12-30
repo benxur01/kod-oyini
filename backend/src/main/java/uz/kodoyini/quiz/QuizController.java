@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uz.kodoyini.auth.TeacherId;
+import uz.kodoyini.common.RateLimiter;
 import uz.kodoyini.quiz.QuizDtos.CheckResult;
 import uz.kodoyini.quiz.QuizDtos.ImportRequest;
 import uz.kodoyini.quiz.QuizDtos.LibraryItem;
@@ -36,11 +37,13 @@ class QuizController {
     private final QuizService quizzes;
     private final SolutionCheck solutionCheck;
     private final Library library;
+    private final RateLimiter limiter;
 
-    QuizController(QuizService quizzes, SolutionCheck solutionCheck, Library library) {
+    QuizController(QuizService quizzes, SolutionCheck solutionCheck, Library library, RateLimiter limiter) {
         this.quizzes = quizzes;
         this.solutionCheck = solutionCheck;
         this.library = library;
+        this.limiter = limiter;
     }
 
     @GetMapping("/quizzes")
@@ -53,6 +56,7 @@ class QuizController {
     @PostMapping("/quizzes")
     @ResponseStatus(HttpStatus.CREATED)
     QuizResponse create(@TeacherId UUID teacherId, @Valid @RequestBody QuizTitle body) {
+        limiter.onQuizCreation(teacherId);
         return quizzes.create(teacherId, body.title());
     }
 

@@ -16,6 +16,7 @@ import { loadPlayer, savePlayer } from './storage';
 export function JoinPage() {
   const [params] = useSearchParams();
   const linked = pinDigits(params.get('pin') ?? '');
+  const linkedCode = params.get('kod') ?? '';
   const online = useBrowserOnline();
   const navigate = useNavigate();
   const [saved] = useState(() => loadPlayer(storage));
@@ -29,6 +30,9 @@ export function JoinPage() {
   // QR qayta skaner qilinsa yoki sahifa yangilansa, o'sha o'yindagi o'quvchi o'z joyiga qaytadi.
   if (saved && linked === saved.pin) return <Navigate to="/oyin" replace />;
 
+  /** QR dagi kod faqat o'sha PIN ga tegishli: o'quvchi boshqasini yozgan bo'lsa yuborilmaydi. */
+  const code = pin === linked ? linkedCode : '';
+
   /** PIN ga tegishli xato PIN sahifasida ko'rinadi. @return xato shunday edimi */
   const showOnPinStep = (error: unknown): boolean => {
     if (hasCode(error, 'PIN_NOT_FOUND')) setPinError(messageOf(error));
@@ -40,7 +44,7 @@ export function JoinPage() {
 
   const next = async () => {
     try {
-      await checkPin(pin);
+      await checkPin(pin, code);
       setClosed(null);
     } catch (error) {
       if (showOnPinStep(error)) return;
@@ -52,7 +56,7 @@ export function JoinPage() {
 
   const enter = async (nickname: string) => {
     try {
-      const player = await join(pin, nickname);
+      const player = await join(pin, code, nickname);
       savePlayer(storage, { ...player, pin });
       await navigate('/oyin');
       return null;

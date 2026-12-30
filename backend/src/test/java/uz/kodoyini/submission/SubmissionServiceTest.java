@@ -141,6 +141,21 @@ class SubmissionServiceTest {
 
         verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), anyInt(), any());
         verify(engine, never()).onSubmission(any());
+        // Takrorlar oqimi boshqalarning javobini qulfda kuttirmaydi.
+        verify(games, never()).lockById(any());
+    }
+
+    /** Qulf kutilayotganda birinchi nusxasi yozilib, savol shu bilan yopilgan. */
+    @Test
+    void repeatThatWaitedForTheLockIsAcceptedToo() {
+        when(submissions.existsByGameIdAndPlayerIdAndGameTaskId(game.getId(), player.getId(), task.getId()))
+                .thenReturn(false, true);
+        phase(GameStatus.REVEAL);
+
+        submit(Fixtures.T0.plusSeconds(1));
+
+        verify(games).lockById(game.getId());
+        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), anyInt(), any());
     }
 
     @Test

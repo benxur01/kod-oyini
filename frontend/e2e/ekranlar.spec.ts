@@ -31,6 +31,16 @@ test('katta sinf lobbisi', async ({ room }) => {
   await expect(teacher.page.getByRole('heading', { name: "40 o'quvchi kirdi" })).toBeVisible();
   await expect(teacher.page.getByText('Python hali yuklanmoqda')).toBeVisible();
   await shoot(teacher.page, 'oqituvchi-lobbi-kop');
+  await teacher.page.route('**/api/games/*/state', async route => {
+    const response = await route.fetch();
+    const body = await response.json() as { host: object };
+    await route.fulfill({ response, json: { ...body, locked: true, host: { ...body.host, judgeWorking: false } } });
+  });
+  await expect(teacher.page.getByText('Kod tekshiruvchi ishlamayapti')).toBeVisible({ timeout: 15_000 });
+  await shoot(teacher.page, 'oqituvchi-lobbi-tekshiruvchisiz');
+  await teacher.press("O'yinni boshlash");
+  await shoot(teacher.page, 'oqituvchi-lobbi-ogohlantirish');
+  await teacher.press('Kutish');
 
   // PIN tasodifiy, raqamlarning eni har xil: eng kenglari bilan ham sahifa kengaymasin
   for (const pin of ['000 000', '444 444', '888 888']) {
@@ -47,6 +57,24 @@ test('katta sinf lobbisi', async ({ room }) => {
       expect.soft(box, `${pin}, ${width}px`).toEqual({ inside: true, page: 0 });
     }
   }
+});
+
+/** 60 kishilik xona to'lgan: ro'yxat o'z ichida aylanadi, tugmalar ko'rinib turadi. */
+test("to'la xonada o'yin paytidagi ro'yxat", async ({ room }) => {
+  const teacher = await room.teacher();
+  const { page } = teacher;
+  await teacher.createQuiz('Sinov', ['Birinchi klass']);
+  await teacher.startGame('Sinov');
+  for (let i = 0; i < 60; i++) {
+    const nickname = i % 9 ? `O'quvchi ${i + 1}` : `Uzun taxallusli ${i}`;
+    expect((await page.request.post('/api/games/join', { data: { pin: teacher.pin, nickname } })).status()).toBe(201);
+  }
+  await expect(page.getByRole('heading', { name: "60 o'quvchi kirdi" })).toBeVisible();
+  await teacher.begin();
+  await teacher.press("Ro'yxat");
+  await page.getByRole('checkbox', { name: 'Hammasi' }).check();
+  await shoot(page, 'oqituvchi-royxat-60');
+  await expect(page.getByRole('button', { name: 'Chiqarish (60)' })).toBeInViewport();
 });
 
 test('ekranlar suratlari', async ({ room }) => {
@@ -111,6 +139,14 @@ test('ekranlar suratlari', async ({ room }) => {
   await others[0]!.skip();
   await expect(page.getByText('4 / 6 yubordi')).toBeVisible();
   await shoot(page, 'oqituvchi-savol');
+  await teacher.press("Ro'yxat");
+  await page.getByRole('checkbox', { name: 'Otabek' }).check();
+  await page.getByRole('checkbox', { name: 'Bekzod' }).check();
+  await shoot(page, 'oqituvchi-royxat-oyna');
+  await page.getByRole('button', { name: 'Chiqarish (2)' }).click();
+  await shoot(page, 'oqituvchi-royxat-savol');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await teacher.press('Vaqtni tugatish');
   await expect(page.locator('.statbar__num')).toHaveText(['1', '2', '3']);
   await shoot(page, 'oqituvchi-natija');
@@ -137,6 +173,9 @@ test('ekranlar suratlari', async ({ room }) => {
   await teacher.press('Hisobotni ochish');
   await expect(page.getByRole('heading', { name: 'Hisobot: Klass metodlari' })).toBeVisible();
   await shoot(page, 'oqituvchi-hisobot-oquvchilar');
+  await teacher.press("Hisobotni o'chirish");
+  await shoot(page, 'oqituvchi-hisobot-ochirish');
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Savollar' }).click();
   await shoot(page, 'oqituvchi-hisobot-savollar');
   await page.getByRole('button', { name: 'Hisobotlar' }).click();

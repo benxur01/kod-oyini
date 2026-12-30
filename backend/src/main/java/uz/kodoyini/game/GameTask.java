@@ -21,6 +21,7 @@ public class GameTask {
     @Embedded
     private TaskContent content;
     private Instant openedAt;
+    private Instant closedAt;
     private Instant revealedAt;
 
     protected GameTask() {
@@ -36,7 +37,15 @@ public class GameTask {
         openedAt = now;
     }
 
+    void close(Instant now) {
+        closedAt = now;
+    }
+
+    /** O'yin savol paytida yakunlansa, savol shu zahoti yopilgan hisoblanadi. */
     void reveal(Instant now) {
+        if (closedAt == null) {
+            closedAt = now;
+        }
         revealedAt = now;
     }
 
@@ -62,6 +71,11 @@ public class GameTask {
 
     public Instant getRevealedAt() {
         return revealedAt;
+    }
+
+    /** Savol yopilgan vaqt. V3 dan oldingi o'yinlarda natija chiqqan vaqt. */
+    Instant closedAt() {
+        return closedAt == null ? revealedAt : closedAt;
     }
 
     /** Namuna test va yashirin testlar. */

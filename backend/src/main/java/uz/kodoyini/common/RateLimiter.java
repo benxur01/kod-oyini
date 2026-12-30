@@ -17,11 +17,19 @@ public class RateLimiter {
     private static final Counter EMPTY = new Counter(0, Duration.ZERO);
 
     static final int JOINS_PER_IP = 100;
-    static final int WRONG_PINS_PER_IP = 20;
-    static final int LOGIN_FAILURES_PER_EMAIL = 10;
-    static final int AUTH_PER_IP = 60;
+    static final int WRONG_PINS_PER_IP = 60;
+    static final int LOGIN_FAILURES_PER_EMAIL_AND_IP = 10;
+    static final int LOGIN_FAILURES_PER_EMAIL = 100;
+    static final int AUTH_PER_IP = 120;
+    static final int RESETS_PER_IP = 60;
     static final int RESETS_PER_EMAIL = 3;
     static final int CHECKS_PER_TEACHER = 20;
+    static final int GAMES_PER_TEACHER = 30;
+    static final int QUIZZES_PER_TEACHER = 60;
+    static final int SUBMISSIONS_PER_PLAYER = 10;
+    static final int STATES_PER_PLAYER = 120;
+    static final int READY_PER_PLAYER = 20;
+    static final Duration MOMENT = Duration.ofSeconds(10);
     static final Duration MINUTE = Duration.ofMinutes(1);
     static final Duration QUARTER = Duration.ofMinutes(15);
 
@@ -40,8 +48,9 @@ public class RateLimiter {
     }
 
     /**
-     * PIN to'g'ri chiqdi: tekshiruv kirish so'rovlari hisobidan qaytariladi, aks holda 60 o'quvchilik sinf chegaraga
-     * urilardi. Noto'g'ri PIN esa ikkala hisobda qoladi, ya'ni taxmin qilish osonlashmaydi.
+     * PIN to'g'ri chiqdi yoki o'quvchi kirdi: so'rov hisobdan qaytariladi, aks holda bitta IP'dan chiqadigan maktabda
+     * bir vaqtda ikkita sinf ham kira olmasdi. Noto'g'ri PIN esa ikkala hisobda qoladi, ya'ni taxmin qilish
+     * osonlashmaydi. Kirganlar soni baribir cheklangan: bitta xonaga 60 ta.
      */
     public void onRightPin(String ip) {
         safely(() -> {
@@ -54,14 +63,21 @@ public class RateLimiter {
         safely(() -> store.increment("rl:pin:" + ip, MINUTE));
     }
 
-    /** Parol tekshirilishidan oldin sanaladi: parallel urinishlar chegaradan o'tib keta olmaydi. */
-    public void onLoginAttempt(String email) {
+    /**
+     * Parol tekshirilishidan oldin sanaladi: parallel urinishlar chegaradan o'tib keta olmaydi. Avval email va IP
+     * birga: rad etilgan urinish emailning umumiy hisobiga tushmaydi, ya'ni bitta odam o'qituvchini boshqa joydan ham
+     * kira olmaydigan qilib qo'ya olmaydi.
+     */
+    public void onLoginAttempt(String email, String ip) {
+        hit(loginKey(email, ip), LOGIN_FAILURES_PER_EMAIL_AND_IP, QUARTER);
         hit(loginKey(email), LOGIN_FAILURES_PER_EMAIL, QUARTER);
     }
 
-    public void onLoginSuccess(String email) {
+    /** Umumiy hisobdan faqat shu urinish qaytariladi: begona IP lardagi xatolar kirish bilan o'chib ketmaydi. */
+    public void onLoginSuccess(String email, String ip) {
         safely(() -> {
-            store.reset(loginKey(email));
+            store.reset(loginKey(email, ip));
+            store.decrement(loginKey(email));
             return EMPTY;
         });
     }
@@ -71,15 +87,41 @@ public class RateLimiter {
         hit("rl:auth:" + ip, AUTH_PER_IP, MINUTE);
     }
 
+    /** Kirish hisobidan alohida: tiklashni ko'p so'ragan odam shu IP dagi o'qituvchilar kirishini to'sib qo'ymasin. */
+    public boolean allowPasswordResetFrom(String ip) {
+        return safely(() -> store.increment("rl:forgot:" + ip, MINUTE)).count() <= RESETS_PER_IP;
+    }
+
     /** @return false bo'lsa xat yuborilmaydi (javob baribir 202) */
-    public boolean allowPasswordReset(String email, String ip) {
-        return safely(() -> store.increment("rl:auth:" + ip, MINUTE)).count() <= AUTH_PER_IP
-                && safely(() -> store.increment("rl:reset:" + Tokens.hash(email), QUARTER)).count() <= RESETS_PER_EMAIL;
+    public boolean allowPasswordReset(String email) {
+        return safely(() -> store.increment("rl:reset:" + Tokens.hash(email), QUARTER)).count() <= RESETS_PER_EMAIL;
     }
 
     /** Yechim tekshirish konteyner band qiladi. */
     public void onSolutionCheck(UUID teacherId) {
         hit("rl:check:" + teacherId, CHECKS_PER_TEACHER, MINUTE);
+    }
+
+    public void onGameCreation(UUID teacherId) {
+        hit("rl:game:" + teacherId, GAMES_PER_TEACHER, QUARTER);
+    }
+
+    public void onQuizCreation(UUID teacherId) {
+        hit("rl:quiz:" + teacherId, QUIZZES_PER_TEACHER, QUARTER);
+    }
+
+    /** Mijoz yetmagan javobni ko'pi bilan sekundiga bir marta qaytaradi va 429 da ham javobni saqlab turadi. */
+    public void onSubmission(UUID playerId) {
+        hit("rl:submit:" + playerId, SUBMISSIONS_PER_PLAYER, MOMENT);
+    }
+
+    /** Aloqa uzilib-ulanib turganda ham mijoz sekundiga 2-3 martadan ko'p so'ramaydi. */
+    public void onPlayerState(UUID playerId) {
+        hit("rl:state:" + playerId, STATES_PER_PLAYER, MOMENT);
+    }
+
+    public void onPlayerReady(UUID playerId) {
+        hit("rl:ready:" + playerId, READY_PER_PLAYER, MOMENT);
     }
 
     private void hit(String key, int limit, Duration window) {
@@ -91,6 +133,10 @@ public class RateLimiter {
 
     private static String loginKey(String email) {
         return "rl:login:" + Tokens.hash(email);
+    }
+
+    private static String loginKey(String email, String ip) {
+        return loginKey(email) + ":" + ip;
     }
 
     /** Redis ishlamay qolsa dars to'xtamaydi: cheklov vaqtincha o'chadi. */

@@ -27,6 +27,8 @@ public class Game {
     static final Duration GRADING_DELAY = Duration.ofSeconds(10);
     static final Duration GRADING_RECHECK = Duration.ofSeconds(5);
     static final Duration IDLE = Duration.ofHours(6);
+    /** Server o'chib yongach ochiq savolga kamida shuncha vaqt qoladi: butun sinf birdan qayta ulanadi, server hali sekin. */
+    static final Duration RESUME = Duration.ofSeconds(20);
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -90,6 +92,17 @@ public class Game {
         countdownEndsAt = null;
         endsAt = now.plusSeconds(timeLimitSeconds);
         touch(now);
+    }
+
+    /**
+     * Server savol paytida o'chib yondi. Shu orada yuborilgan javoblar mijozlarda qayta urinib turibdi, muddat esa
+     * o'tib ketgan bo'lishi mumkin: ular yetib kelguncha savol yopilmaydi. Ball baribir asl vaqtdan hisoblanadi.
+     */
+    void resume(Instant now) {
+        Instant minimum = now.plus(RESUME);
+        if (status == GameStatus.QUESTION && endsAt.isBefore(minimum)) {
+            endsAt = minimum;
+        }
     }
 
     void closeQuestion(Instant now) {

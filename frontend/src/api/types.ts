@@ -53,6 +53,7 @@ export type StateResponse = Omit<Full<Schemas['StateResponse']>, 'startsAt' | 'e
   host: {
     players: HostPlayer[]; submitted: number; gradedCount: number;
     reveal: HostReveal | null; scoreboard: Scoreboard | Podium | null;
+    joinCode: string | null; joinAddress: string | null; judgeWorking: boolean;
   } | null;
 };
 

@@ -21,31 +21,33 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.Jwt;
-import uz.kodoyini.auth.JwtService;
+import uz.kodoyini.auth.TeacherAuth;
+import uz.kodoyini.auth.TeacherAuth.Login;
 import uz.kodoyini.common.ApiException;
+import uz.kodoyini.common.ErrorCode;
 import uz.kodoyini.game.StompAuthInterceptor.TeacherPrincipal;
 
 class StompAuthInterceptorTest {
 
-    private final JwtService jwt = mock();
+    private final TeacherAuth teacherAuth = mock();
     private final PlayerAuth playerAuth = mock();
     private final GameRepository games = mock();
     private final PlayerRepository players = mock();
-    private final PlayerSessions sessions = mock();
+    private final Sockets sockets = mock();
     private final StompAuthInterceptor interceptor =
-            new StompAuthInterceptor(jwt, playerAuth, games, players, sessions);
+            new StompAuthInterceptor(teacherAuth, playerAuth, games, players, sockets);
 
     private final UUID gameId = UUID.randomUUID();
-    private final TeacherPrincipal teacher = new TeacherPrincipal(UUID.randomUUID());
+    private final TeacherPrincipal teacher = new TeacherPrincipal(new Login(UUID.randomUUID(), "belgi"));
     private final PlayerPrincipal player = new PlayerPrincipal(UUID.randomUUID(), gameId);
 
     @BeforeEach
     void setUp() {
-        when(games.existsByIdAndTeacherId(gameId, teacher.teacherId())).thenReturn(true);
+        when(games.existsByIdAndTeacherId(gameId, teacher.login().teacherId())).thenReturn(true);
         when(players.findActive(gameId, player.playerId()))
                 .thenReturn(Optional.of(Fixtures.player(gameId, "Ali", 0, 0)));
+        when(teacherAuth.isCurrent(teacher.login())).thenReturn(true);
+        when(sockets.opened(any(), any())).thenReturn(true);
     }
 
     private StompHeaderAccessor send(StompCommand command, Principal user, String destination,
@@ -73,7 +75,7 @@ class StompAuthInterceptorTest {
 
     @Test
     void connectNeedsAValidToken() {
-        when(jwt.decode("yomon")).thenThrow(new BadJwtException("yomon"));
+        when(teacherAuth.authenticate(any())).thenReturn(Optional.empty());
         when(playerAuth.authenticate(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> send(StompCommand.CONNECT, null, null, Map.of())).isInstanceOf(ApiException.class);
@@ -83,20 +85,37 @@ class StompAuthInterceptorTest {
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> send(StompCommand.STOMP, null, null, Map.of("X-Player-Token", "yomon")))
                 .isInstanceOf(ApiException.class);
-        verify(sessions, never()).opened(any(), any());
+        verify(sockets, never()).opened(any(), any());
     }
 
     @Test
     void connectIdentifiesTeacherAndPlayer() {
-        when(jwt.decode("yaxshi")).thenReturn(Jwt.withTokenValue("yaxshi").header("alg", "HS256")
-                .subject(teacher.teacherId().toString()).build());
+        when(teacherAuth.authenticate("Bearer yaxshi")).thenReturn(Optional.of(teacher.login()));
         when(playerAuth.authenticate("token")).thenReturn(Optional.of(player));
 
         assertThat(send(StompCommand.CONNECT, null, null, Map.of("Authorization", "Bearer yaxshi")).getUser())
                 .isEqualTo(teacher);
         assertThat(send(StompCommand.CONNECT, null, null, Map.of("X-Player-Token", "token")).getUser())
                 .isEqualTo(player);
-        verify(sessions).opened("s1", player);
+        verify(sockets).opened("s1", player);
+        verify(sockets).opened("s1", teacher);
+    }
+
+    /** Aks holda chiqarilgan o'quvchi boshqa token bilan qayta tanilib, ulanishini saqlab qolardi. */
+    @Test
+    void identityOfAConnectionCannotBeReplaced() {
+        when(playerAuth.authenticate("token")).thenReturn(Optional.of(player));
+        when(sockets.opened("s1", player)).thenReturn(false);
+
+        assertThatThrownBy(() -> send(StompCommand.CONNECT, teacher, null, Map.of("X-Player-Token", "token")))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.UNSUPPORTED));
+    }
+
+    @Test
+    void oldLoginCannotSubscribeAfterThePasswordWasReset() {
+        when(teacherAuth.isCurrent(teacher.login())).thenReturn(false);
+
+        assertThat(canSubscribe(teacher, "/topic/game/" + gameId + "/host")).isFalse();
     }
 
     @Test

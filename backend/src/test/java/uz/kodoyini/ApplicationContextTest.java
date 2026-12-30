@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -20,10 +21,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import uz.kodoyini.game.PlayerPrincipal;
 
 /** To'liq kontekst bazasiz ko'tariladi: bean'lar, JPQL so'rovlar, xavfsizlik va xato javoblari. */
 @SpringBootTest
@@ -138,18 +143,44 @@ class ApplicationContextTest {
                 .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.code").value("UNSUPPORTED"));
     }
 
+    private static String body(int kilobytes) {
+        return "{\"title\":\"" + "1".repeat(kilobytes * 1024) + "\"}";
+    }
+
+    private static RequestPostProcessor player() {
+        return authentication(new PreAuthenticatedAuthenticationToken(
+                new PlayerPrincipal(UUID.randomUUID(), UUID.randomUUID()), null,
+                AuthorityUtils.createAuthorityList("ROLE_PLAYER")));
+    }
+
+    private void sends(String path, int kilobytes, RequestPostProcessor who, int expected) throws Exception {
+        mvc.perform(post(path).with(who).contentType(APPLICATION_JSON).content(body(kilobytes)))
+                .andExpect(status().is(expected));
+        mvc.perform(post(path).with(who).contentType(APPLICATION_JSON).content(body(kilobytes))
+                .header("Transfer-Encoding", "chunked").with(r -> {
+                    r.removeHeader("Content-Length");
+                    return r;
+                })).andExpect(status().is(expected));
+    }
+
+    /** Katta tana faqat o'qituvchining savollarida o'qiladi. Kirmagan odam 2 MB yuborib serverni band qila olmaydi. */
     @Test
-    void largeBodyIsRejected() throws Exception {
-        String big = "{\"pin\":\"" + "1".repeat(130 * 1024) + "\"}";
-        mvc.perform(post("/api/games/join").contentType(APPLICATION_JSON).content(big))
-                .andExpect(status().is(413))
+    void bodyLimitDependsOnWhoSendsIt() throws Exception {
+        String tasks = "/api/quizzes/" + UUID.randomUUID() + "/tasks";
+        String answers = "/api/games/" + UUID.randomUUID() + "/submissions";
+        RequestPostProcessor guest = r -> r;
+
+        sends("/api/games/join", 17, guest, 413);
+        sends("/api/games/join", 15, guest, 400);
+        sends(tasks, 17, guest, 401);
+        sends(tasks, 200, player(), 401);
+        sends(answers, 65, player(), 413);
+        sends(answers, 60, player(), 400);
+        sends("/api/quizzes", 129, teacher(), 413);
+        sends(tasks, 1500, teacher(), 400);
+        sends(tasks, 2049, teacher(), 413);
+        mvc.perform(post("/api/games/join").contentType(APPLICATION_JSON).content(body(17)))
                 .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"));
-        mvc.perform(post("/api/games/join").contentType(APPLICATION_JSON).content(big)
-                        .header("Transfer-Encoding", "chunked").with(r -> {
-                            r.removeHeader("Content-Length");
-                            return r;
-                        }))
-                .andExpect(status().is(413));
     }
 
     @ParameterizedTest
@@ -188,11 +219,25 @@ class ApplicationContextTest {
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 
+    /** SMTP yo'q: yolg'on "yuborildi" emas, ochiq javob. U emailga bog'liq emas, ya'ni ro'yxatda borligini bildirmaydi. */
     @Test
-    void forgotAlwaysAnswers202() throws Exception {
+    void forgotSaysHonestlyThatMailIsNotConfigured() throws Exception {
         for (String email : new String[] {"\"bor@maktab.example\"", "\"email emas\"", "null"}) {
             mvc.perform(post("/api/auth/password/forgot").contentType(APPLICATION_JSON)
-                    .content("{\"email\": " + email + "}")).andExpect(status().isAccepted());
+                    .content("{\"email\": " + email + "}"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("MAIL_UNAVAILABLE"));
+        }
+    }
+
+    @Test
+    void emailLengthIsLimited() throws Exception {
+        String email = "a".repeat(250) + "@b.uz";
+        for (String path : new String[] {"login", "register", "password/forgot"}) {
+            mvc.perform(post("/api/auth/" + path).contentType(APPLICATION_JSON)
+                    .content("{\"email\": \"" + email + "\", \"password\": \"juda-maxfiy-parol\", \"name\": \"Ali\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[*].field", hasItem("email")));
         }
     }
 

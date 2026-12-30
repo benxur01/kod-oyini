@@ -33,6 +33,8 @@ export function QuestionHead({ state, children }: { state: GameState; children?:
   );
 }
 
+export const PlayersButton = ({ onClick }: { onClick(): void }) => <Button icon="users" onClick={onClick}>Ro'yxat</Button>;
+
 export function SoundButton() {
   const [muted, toggle] = useMuted();
   return (

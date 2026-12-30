@@ -64,7 +64,7 @@ class AuthService {
     Session login(LoginRequest request, String ip) {
         limiter.onAuthRequest(ip);
         String email = normalizeEmail(request.email());
-        limiter.onLoginAttempt(email);
+        limiter.onLoginAttempt(email, ip);
         Optional<Teacher> teacher = teachers.findByEmail(email);
         // Email topilmasa ham xesh tekshiriladi: javob vaqtidan email borligini bilib bo'lmasin.
         String hash = teacher.map(Teacher::getPasswordHash).orElse(dummyHash);
@@ -75,7 +75,7 @@ class AuthService {
         }
         Session session = refreshTokens.issue(teacher.get().getId(), hash).map(this::session)
                 .orElseThrow(() -> new ApiException(ErrorCode.BAD_CREDENTIALS));
-        limiter.onLoginSuccess(email);
+        limiter.onLoginSuccess(email, ip);
         return session;
     }
 
@@ -100,7 +100,7 @@ class AuthService {
     }
 
     private Session session(Issued issued) {
-        JwtService.AccessToken access = jwt.issue(issued.teacher().getId());
+        JwtService.AccessToken access = jwt.issue(issued.teacher());
         return new Session(new AuthResponse(access.value(), access.expiresAt(), TeacherResponse.of(issued.teacher())),
                 issued.token());
     }

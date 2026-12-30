@@ -50,7 +50,7 @@ final class RoundResults {
             Submission s = submissions.get(player.getId());
             if (s != null) {
                 byStatus[s.getStatus().ordinal()]++;
-            } else if (player.wasPresentAt(task.getRevealedAt())) {
+            } else if (player.wasPresentAt(task.closedAt())) {
                 missing++;
             }
         }
@@ -60,12 +60,12 @@ final class RoundResults {
                 byStatus[SubmissionStatus.UNGRADED.ordinal()]);
     }
 
-    /** Savol yopilgandan keyin kirgan o'quvchida null. */
+    /** Savol yopilgandan keyin kirgan va javob yuborishga ulgurmagan o'quvchida null. */
     PlayerResult resultOf(Player player) {
-        if (!player.wasPresentAt(task.getRevealedAt())) {
+        Submission s = submissions.get(player.getId());
+        if (s == null && !player.wasPresentAt(task.closedAt())) {
             return null;
         }
-        Submission s = submissions.get(player.getId());
         SubmissionStatus status = s == null ? null : s.getStatus();
         int points = pointsOf(player);
         int bonus = status == SubmissionStatus.CORRECT ? Scoring.streakBonus(player.getStreak()) : 0;

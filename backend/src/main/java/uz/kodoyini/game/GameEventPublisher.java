@@ -47,9 +47,9 @@ class GameEventPublisher {
     }
 
     /**
-     * Commit dan keyingi birinchi ish: tekshiruvchi shu javobni baholab, REVEAL ni yuborguncha GRADING ketgan bo'lsin.
+     * Commit dan keyingi birinchi ishlardan (undan oldin faqat Sockets chiqarilganlarni belgilaydi): tekshiruvchi shu javobni baholab, REVEAL ni yuborguncha GRADING ketgan bo'lsin.
      */
-    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     @TransactionalEventListener(fallbackExecution = true)
     void send(Outgoing message) {
         try {

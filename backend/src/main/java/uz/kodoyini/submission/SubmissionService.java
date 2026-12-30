@@ -60,10 +60,15 @@ public class SubmissionService {
         if (!input.skip() && input.code() == null) {
             throw ApiException.validation("code", "To'ldirilishi shart.");
         }
+        // Takror yuborilgan javob o'yin qatorini qulflamaydi: qulfda butun sinfning javoblari navbat kutadi.
+        if (submissions.existsByGameIdAndPlayerIdAndGameTaskId(gameId, principal.playerId(), input.gameTaskId())) {
+            return;
+        }
         Game game = games.lockById(gameId).orElseThrow(ApiException::notFound);
         UUID playerId = players.findActive(gameId, principal.playerId()).map(Player::getId)
                 .orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED));
         GameTask task = gameTasks.findByIdAndGameId(input.gameTaskId(), gameId).orElseThrow(ApiException::notFound);
+        // Yana: birinchisi qulf kutilayotganda yozilgan bo'lishi mumkin, savol esa shu bilan yopilgan.
         if (submissions.existsByGameIdAndPlayerIdAndGameTaskId(gameId, playerId, task.getId())) {
             return;
         }

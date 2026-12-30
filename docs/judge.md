@@ -87,7 +87,7 @@ Baholanmagan javoblar bazada `PENDING` turadi, navbat faqat vosita.
 | Backend qayta yondi | Kutib turgan natijalar o'qiladi, `PENDING` javoblar qayta beriladi. Takroriy natija hech narsani o'zgartirmaydi |
 | Worker umuman yo'q | GRADING boshlanganidan 60 soniya keyin `UNGRADED`: ball yo'q, seriya saqlanadi |
 
-Backend logida tekshiruvchi ulangani va jim qolgani yoziladi. Micrometer qiymatlari: `judge.queue.size` va `judge.worker.silence.seconds` (-1: hech qachon ko'rinmagan). HTTP orqali ochilmagan.
+Worker 10 soniya belgi bermasa, o'qituvchi lobbida "Kod tekshiruvchi ishlamayapti" degan yozuvni ko'radi va o'yinni boshlashdan oldin ogohlantiriladi. Backend logida ham tekshiruvchi ulangani va jim qolgani yoziladi. Micrometer qiymatlari: `judge.queue.size` va `judge.worker.silence.seconds` (-1: hech qachon ko'rinmagan). HTTP orqali ochilmagan.
 
 ## Nima himoyalanmagan
 

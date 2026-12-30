@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { hasCode, messageOf } from '../api/http';
+import type { GameStatus } from '../api/types';
 import type { GameClient } from '../game/client';
 import type { GameState } from '../game/model';
 import { useGame } from '../game/useGame';
@@ -10,6 +11,7 @@ import { EmptyState, Logo } from '../ui/display';
 import { OnlineContext } from '../ui/surface';
 import { session, teacherApi, type HostAction } from './api';
 import { Lobby } from './Lobby';
+import { PlayersDialog } from './PlayersDialog';
 import { Podium } from './Podium';
 import { CountdownStage, QuestionStage } from './Question';
 import { Reveal } from './Reveal';
@@ -35,7 +37,12 @@ export interface StageProps {
   controls: Controls;
   onLeave(): void;
   onReport(): void;
+  /** O'quvchilar ro'yxatini ochadi */
+  onPlayers(): void;
 }
+
+/** Ro'yxat oynasi shu bosqichlarda ochiladi va bosqich almashsa ham ochiq qoladi. */
+const PLAYING: readonly GameStatus[] = ['COUNTDOWN', 'QUESTION', 'GRADING', 'REVEAL', 'SCOREBOARD'];
 
 export function GamePage({ gameId }: { gameId: string }) {
   const navigate = useNavigate();
@@ -63,9 +70,21 @@ export function GamePage({ gameId }: { gameId: string }) {
             </EmptyState>
           ) : <EmptyState busy title="Xona ochilmoqda" text="PIN kod bir necha soniyada chiqadi." />}
         </Stage>
-      ) : <CurrentStage client={client} state={state} controls={controls} onLeave={leave}
+      ) : <Playing client={client} state={state} controls={controls} onLeave={leave}
         onReport={() => void navigate(`/oqituvchi/hisobot/${gameId}`)} />}
     </OnlineContext>
+  );
+}
+
+function Playing(props: Omit<StageProps, 'onPlayers'>) {
+  const [listing, setListing] = useState(false);
+  return (
+    <>
+      <CurrentStage {...props} onPlayers={() => setListing(true)} />
+      {listing && PLAYING.includes(props.state.status) && (
+        <PlayersDialog state={props.state} controls={props.controls} onClose={() => setListing(false)} />
+      )}
+    </>
   );
 }
 

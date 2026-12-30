@@ -14,7 +14,8 @@ public interface GameTaskRepository extends JpaRepository<GameTask, UUID> {
 
     /** Hisobot uchun: og'ir maydonlarsiz (kod, testlar). */
     @Query("""
-            select new uz.kodoyini.game.PlayedTask(t.id, t.position, t.content.title, t.openedAt, t.revealedAt)
+            select new uz.kodoyini.game.PlayedTask(t.id, t.position, t.content.title, t.openedAt,
+                coalesce(t.closedAt, t.revealedAt))
             from GameTask t where t.gameId = :gameId and t.revealedAt is not null order by t.position
             """)
     List<PlayedTask> findPlayed(UUID gameId);

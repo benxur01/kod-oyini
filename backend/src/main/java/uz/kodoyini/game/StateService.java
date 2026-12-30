@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kodoyini.common.ApiException;
+import uz.kodoyini.common.AppProperties;
 import uz.kodoyini.game.GameDtos.HostPlayer;
 import uz.kodoyini.game.GameDtos.HostState;
 import uz.kodoyini.game.GameDtos.PlayerState;
@@ -30,15 +31,20 @@ public class StateService {
     private final PlayerRepository players;
     private final SubmissionRepository submissions;
     private final TaskRepository quizTasks;
+    private final JoinCodes joinCodes;
+    private final String joinAddress;
     private final Clock clock;
 
     StateService(GameRepository games, GameTaskRepository gameTasks, PlayerRepository players,
-            SubmissionRepository submissions, TaskRepository quizTasks, Clock clock) {
+            SubmissionRepository submissions, TaskRepository quizTasks, JoinCodes joinCodes, AppProperties properties,
+            Clock clock) {
         this.games = games;
         this.gameTasks = gameTasks;
         this.players = players;
         this.submissions = submissions;
         this.quizTasks = quizTasks;
+        this.joinCodes = joinCodes;
+        this.joinAddress = properties.publicUrl().isEmpty() ? null : properties.publicUrl();
         this.clock = clock;
     }
 
@@ -58,8 +64,11 @@ public class StateService {
         return state(game, task, me, null);
     }
 
-    /** @param flags Redis dan oldindan o'qilgan: tranzaksiya ichida tarmoq kutilmaydi */
-    public StateResponse forTeacher(UUID gameId, UUID teacherId, Presence.Flags flags) {
+    /**
+     * @param flags        Redis dan oldindan o'qilgan: tranzaksiya ichida tarmoq kutilmaydi
+     * @param judgeWorking bu ham
+     */
+    public StateResponse forTeacher(UUID gameId, UUID teacherId, Presence.Flags flags, boolean judgeWorking) {
         Game game = games.findByIdAndTeacherId(gameId, teacherId).orElseThrow(ApiException::notFound);
         GameTask task = currentTask(game);
         List<Player> active = players.findActive(gameId);
@@ -76,8 +85,9 @@ public class StateService {
                 .map(p -> new HostPlayer(p.getId(), p.getNickname(), flags.isReady(p.getId()),
                         flags.isConnected(p.getId()), p.getScore()))
                 .toList();
-        return state(game, task, null,
-                new HostState(hostPlayers, progress.submitted(), progress.graded(), reveal, scoreboard));
+        String joinCode = game.getStatus() == GameStatus.FINISHED ? null : joinCodes.of(gameId);
+        return state(game, task, null, new HostState(hostPlayers, progress.submitted(), progress.graded(), reveal,
+                scoreboard, joinCode, joinAddress, judgeWorking));
     }
 
     private GameEvent.ForPlayer resultOf(Game game, GameTask task, List<Player> active, Player player) {

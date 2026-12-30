@@ -19,6 +19,7 @@ import uz.kodoyini.game.GameEvent.Finished;
 import uz.kodoyini.game.GameEvent.Grading;
 import uz.kodoyini.game.GameEvent.HostGrading;
 import uz.kodoyini.game.GameEvent.HostReveal;
+import uz.kodoyini.game.GameEvent.PlayerResult;
 import uz.kodoyini.game.GameEvent.Question;
 import uz.kodoyini.game.GameEvent.Reveal;
 import uz.kodoyini.game.GameSignals.DeadlineChanged;
@@ -182,6 +183,7 @@ public class GameEngine {
 
     private void closeQuestion(Game game, Instant now) {
         game.closeQuestion(now);
+        currentTask(game).close(now);
         publisher.toGame(game, now, new Grading(game.getCurrentIndex()));
         Progress progress = progress(game);
         announceGrading(game, progress, now);
@@ -199,7 +201,11 @@ public class GameEngine {
         publisher.toGame(game, now, reveal);
         publisher.toHost(game, now, HostReveal.of(reveal, currentTask(game).getContent().solution()));
         for (Player player : players.findActive(game.getId())) {
-            publisher.toPlayer(game, now, player.getId(), results.resultOf(player));
+            PlayerResult result = results.resultOf(player);
+            // Baholash paytida kirgan o'quvchida bu savol natijasi yo'q, u keyingisini kutadi.
+            if (result != null) {
+                publisher.toPlayer(game, now, player.getId(), result);
+            }
         }
         return true;
     }

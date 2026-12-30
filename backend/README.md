@@ -41,15 +41,16 @@ cd backend
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | | `prod` yoki `dev` |
 | `JWT_SECRET` | ha | Kamida 32 bayt, aks holda server ishga tushmaydi |
-| `POSTGRES_PASSWORD` | ha | Baza paroli |
+| `POSTGRES_PASSWORD` | ha | Baza paroli. `prod` da parollar va kalitda `.env.example` dagi `almashtiring` qolgan bo'lsa, server ishga tushmaydi |
 | `POSTGRES_DB`, `POSTGRES_USER` | | Odatda `kodoyini` |
 | `DB_HOST`, `DB_PORT` | | Odatda `localhost`, `5432` |
 | `REDIS_PASSWORD` | ha | Redis paroli |
 | `REDIS_HOST`, `REDIS_PORT` | | Odatda `localhost`, `6379` |
 | `ALLOWED_ORIGINS` | ha | Frontend manzillari, vergul bilan: CORS, WebSocket va cookie so'rovlari |
-| `PUBLIC_URL` | ha | Parolni tiklash havolasi boshlanadigan manzil |
+| `PUBLIC_URL` | ha | Saytning o'quvchilar ochadigan manzili: lobbidagi QR kod va manzil, parolni tiklash havolasi. Telefonlar uchun `localhost` yaramaydi |
+| `RETENTION_MONTHS` | | Tugagan o'yinlar shuncha oydan keyin o'chadi, odatda `12`. `0`: o'chirilmaydi |
 | `TRUST_PROXY` | | `true`: mijoz IP si `X-Forwarded-For` ning oxirgi qiymatidan olinadi. Proksi orqasida yoqilmasa, hamma bitta IP bo'lib ko'rinadi |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` | | Parolni tiklash xati, STARTTLS bilan |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` | | Parolni tiklash xati, STARTTLS bilan. `SMTP_HOST` bo'sh bo'lsa tiklash sahifasi buni ochiq aytadi |
 | `APP_JUDGE` | | `redis`, `none` yoki `fake`, yuqorida |
 | `PORT` | | Odatda `8080` |
 
@@ -69,9 +70,22 @@ O'yin qanday ishlaydi:
 
 - `Game`: qaysi holatdan qayerga o'tish mumkinligi, bazasiz sof kod.
 - `GameEngine`: holatni o'zgartiradigan yagona joy. O'yin qatori qulflangan tranzaksiyada ishlaydi, hodisalar commit dan keyin ketadi.
-- `GameClock`: muddatlar bazada, Redis'da faqat nusxasi. Redis tozalansa 5 soniya ichida bazadan tiklanadi.
+- `GameClock`: muddatlar bazada, Redis'da faqat nusxasi. Redis tozalansa 5 soniya ichida bazadan tiklanadi. Server yonganda, veb-serverdan oldin, ochiq savollarga kamida 20 soniya qoldiradi: server o'chiq paytda yuborilgan javoblar yo'qolmaydi.
 - `SolutionCheck`: natijani tranzaksiyasiz va oqimni band qilmasdan kutadi. "Bir vaqtda bitta" belgisi xotirada.
+- `Sockets`: ochiq WebSocket ulanishlari. Tanilmagan, ortiqcha va huquqi tugagan ulanishlarni shu yopadi.
+- `JoinCodes`: QR havolasidagi kirish kodi, o'yin id sidan `JWT_SECRET` dan hosil qilingan alohida kalit bilan yasaladi. `JWT_SECRET` almashsa ochiq o'yinlarning QR kodi ham almashadi.
+- `GameRetention`: har kecha (03:45 UTC) eski o'yinlarni bo'lak-bo'lak o'chiradi.
 - STOMP brokeri xotirada, shuning uchun hozircha faqat bitta nusxa (instance) ishlaydi.
+
+## Image'larni yangilash
+
+Tayanch image'lar digest bilan qotirilgan (`Dockerfile`, `../docker-compose.yml`, `../judge/Dockerfile`): qayta yig'ilganda kutilmagan versiya kirib qolmaydi, lekin xavfsizlik yangilanishlari ham o'zi kelmaydi. Oyiga bir marta yangi digestni oling, almashtiring va testlarni o'tkazing:
+
+```bash
+docker pull postgres:18-alpine && docker image inspect --format '{{index .RepoDigests 0}}' postgres:18-alpine
+```
+
+Testlar (`*IT`, e2e) tegning o'zini ishlatadi, shuning uchun ularda ham shu image turgan bo'lsin.
 
 ## Tayyor topshiriqlar
 

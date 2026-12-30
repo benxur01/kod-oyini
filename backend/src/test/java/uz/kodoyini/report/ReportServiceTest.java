@@ -43,6 +43,21 @@ class ReportServiceTest {
                 new TaskRow(1, "Ikkinchi", 0, 1, 0, 1, 1, 0, 30));
     }
 
+    /** Baholash paytida kirgan: birinchisi 2 soniyalik imkonda javob yuborib ulgurdi, ikkinchisi yo'q. */
+    @Test
+    void joinedDuringGradingIsNotMissing() {
+        PlayedTask task = new PlayedTask(UUID.randomUUID(), 0, "Birinchi", T0, T0.plusSeconds(60));
+        Player silent = Fixtures.player(UUID.randomUUID(), "Ali", 0, 0);
+        Player quick = Fixtures.withId(new Player(silent.getGameId(), "Vali", "h", T0.plusSeconds(61)));
+        Player late = Fixtures.withId(new Player(silent.getGameId(), "Zoir", "h2", T0.plusSeconds(61)));
+
+        Report report = ReportService.build(Fixtures.game(), List.of(task), List.of(silent, quick, late),
+                List.of(new ReportRow(quick.getId(), task.id(), SubmissionStatus.CORRECT, T0.plusSeconds(62))));
+
+        assertThat(report.tasks()).containsExactly(new TaskRow(0, "Birinchi", 1, 0, 0, 0, 1, 0, 62));
+        assertThat(report.players()).extracting(PlayerRow::missing).containsExactly(1, 0, 0);
+    }
+
     @Test
     void averageIsNullWithoutAnswers() {
         PlayedTask task = new PlayedTask(UUID.randomUUID(), 0, "Birinchi", T0, T0.plusSeconds(60));

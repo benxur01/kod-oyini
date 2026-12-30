@@ -6,9 +6,9 @@ import { EmptyState, RankMove, Skeleton, Sticker } from '../ui/display';
 import { Icon, Spinner } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import type { StageProps } from './GamePage';
-import { Stage } from './Stage';
+import { PlayersButton, Stage } from './Stage';
 
-export function ScoreboardStage({ state, controls }: StageProps) {
+export function ScoreboardStage({ state, controls, onPlayers }: StageProps) {
   const [ending, setEnding] = useState(false);
   const scoreboard = state.host?.scoreboard ?? null;
   const last = state.index + 1 >= state.total;
@@ -20,6 +20,7 @@ export function ScoreboardStage({ state, controls }: StageProps) {
       <Stage background="lime" failure={failure}
         head={<><h1 className="h1">Reyting</h1><Sticker color="sky" className="tilt-r sticker--xl">{state.index + 1}-savoldan keyin</Sticker></>}
         foot={<>
+          <PlayersButton onClick={onPlayers} />
           {!last && <Button network busy={busy === 'end'} onClick={() => setEnding(true)}>O'yinni yakunlash</Button>}
           <div className="stage__cta">
             <Button kind="primary" big iconEnd="right" network busy={busy === 'next'} onClick={() => void send('next')}>{last ? "G'oliblarni ko'rsatish" : 'Keyingi savol'}</Button>

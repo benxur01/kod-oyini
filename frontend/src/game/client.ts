@@ -26,6 +26,8 @@ export interface GameClientOptions {
 
 const TICK = 500;
 const RETRY = 2_000;
+/** Ulangandan keyin holat shu paytlarda yana solishtiriladi: obuna kuchga kirguncha ketgan hodisa bizga kelmagan. */
+const SETTLE = [2_000, 8_000];
 /** Server o'zi almashtiradigan bosqich shuncha kechiksa, hodisa yo'qolgan bo'lishi mumkin. */
 const OVERDUE = 1_500;
 const GRACE = 2_000;
@@ -46,7 +48,7 @@ export class GameClient {
   private again = false;
   private lastLoad = 0;
   private lastFailed = false;
-  private settleAt = Infinity;
+  private settleAt: number[] = [];
   private gone = false;
 
   constructor(private readonly options: GameClientOptions) {}
@@ -116,8 +118,9 @@ export class GameClient {
   private tick(): void {
     if (this.finished || this.loading || !navigator.onLine) return;
     const now = Date.now();
-    if (now < this.settleAt && now - this.lastLoad < this.wait()) return;
-    this.settleAt = Infinity;
+    const settled = this.settleAt.length === 0 || now < this.settleAt[0]!;
+    if (settled && now - this.lastLoad < this.wait()) return;
+    this.settleAt = this.settleAt.filter(at => at > now);
     void this.refresh();
   }
 
@@ -152,9 +155,9 @@ export class GameClient {
           });
         }
         this.connected = true;
-        // Obuna serverda birozdan keyin kuchga kiradi, shu orada ketgan hodisa ikkinchi so'rovda ko'rinadi.
+        // Obuna serverda birozdan keyin kuchga kiradi, server endi yongan va band bo'lsa bir necha soniyadan keyin.
         void this.refresh();
-        this.settleAt = Date.now() + RETRY;
+        this.settleAt = SETTLE.map(delay => Date.now() + delay);
       },
       onWebSocketClose: () => {
         if (!this.connected) return;

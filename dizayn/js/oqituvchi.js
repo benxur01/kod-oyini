@@ -143,7 +143,7 @@
     const taymer = tugadi ? K.TimerBar({ matn: 'Vaqt tugadi', foiz: 0, tur: 'done', izoh: '' })
       : oxir ? K.TimerBar({ ...D.oxirgi, tur: 'last', izoh: "Oxirgi soniyalar, javobni yuboring" })
         : h === 'bosh' ? K.TimerBar({ matn: '1:58', foiz: 98.3 }) : K.TimerBar(D.vaqt);
-    const past = h === 'xato' ? `<div class="grow">${Notice("Tekshiruv kechikyapti. Hech kim ball yo'qotmaydi, javoblar saqlangan.", 'warn')}</div>${Button({ matn: 'Qayta tekshirish', tur: 'primary', ikon: 'refresh', tarmoq: true, ot: 'savol/tekshirilmoqda' })}`
+    const past = h === 'xato' ? `<div class="grow">${Notice("Tekshiruv kechikyapti, javoblar saqlangan. Tekshirib bo'lmagan javobga 0 ball beriladi, seriya saqlanadi.", 'warn')}</div>${Button({ matn: 'Qayta tekshirish', tur: 'primary', ikon: 'refresh', tarmoq: true, ot: 'savol/tekshirilmoqda' })}`
       : tugadi ? `<div class="sent card"><p class="row sent__txt" role="status">${spin()}<span>21 / 25 tekshirildi</span></p>${K.Cells([[21, 'c-ok']])}</div>${Button({ matn: 'Natijani ochish', tur: 'primary', och: true })}`
         : `<div class="sent card"><p class="sent__txt" role="status">${n} / ${D.oquvchiJami} yubordi</p>${K.Cells([[n, 'c-in']])}</div>${Button({ matn: 'Vaqtni tugatish', tur: 'primary', ikon: 'clock', tarmoq: true, ot: 'savol/tekshirilmoqda' })}`;
     return Sahna(savolBosh(`<div class="row">${K.PinDisplay({ kichik: true })}${ovoz()}</div>`), `${taymer}

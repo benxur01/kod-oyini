@@ -18,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mail.SimpleMailMessage;
 import uz.kodoyini.IntegrationTest;
 import uz.kodoyini.TestApi.Reply;
+import uz.kodoyini.TestStomp;
 
 class AuthIT extends IntegrationTest {
 
@@ -212,6 +213,23 @@ class AuthIT extends IntegrationTest {
 
         limited.expectError(429, "RATE_LIMITED");
         assertThat(Integer.parseInt(limited.headers().firstValue("Retry-After").orElseThrow())).isBetween(1, 900);
+    }
+
+    /** Ochiq turgan WebSocket ham, eski access token bilan qayta ulanish ham to'xtaydi. */
+    @Test
+    void passwordResetCutsOffOpenConnections() {
+        String old = register(email).expect(201).get("accessToken").asString();
+        Teacher teacher = new Teacher(old, email);
+        String gameId = game(teacher, quiz(teacher, 1)).get("id").asString();
+        String topic = "/topic/game/" + gameId;
+        TestStomp open = stomp(teacher).subscribe(topic, topic + "/host");
+
+        reset(requestResetToken(), "yangi-parol-123").expect(204);
+
+        open.awaitClosed();
+        stomp(teacher).awaitError("UNAUTHENTICATED");
+        String fresh = login(email, "yangi-parol-123").expect(200).get("accessToken").asString();
+        stomp(new Teacher(fresh, email)).subscribe(topic, topic + "/host");
     }
 
     private Reply reset(String token, String password) {

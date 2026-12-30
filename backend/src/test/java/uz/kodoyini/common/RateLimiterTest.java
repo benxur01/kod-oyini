@@ -72,8 +72,8 @@ class RateLimiterTest {
     }
 
     @Test
-    void twentyWrongPinsBlockFurtherJoins() {
-        for (int i = 0; i < 20; i++) {
+    void sixtyWrongPinsBlockFurtherJoins() {
+        for (int i = 0; i < 60; i++) {
             limiter.onJoin("1.1.1.1");
             limiter.onWrongPin("1.1.1.1");
         }
@@ -107,39 +107,149 @@ class RateLimiterTest {
     }
 
     @Test
-    void tenLoginFailuresPerEmail() {
+    void tenLoginFailuresPerEmailAndIp() {
         for (int i = 0; i < 10; i++) {
-            limiter.onLoginAttempt("a@b.uz");
+            limiter.onLoginAttempt("a@b.uz", "1.1.1.1");
         }
 
-        assertLimited(() -> limiter.onLoginAttempt("a@b.uz"), 15 * 60);
-        assertThatCode(() -> limiter.onLoginAttempt("c@b.uz")).doesNotThrowAnyException();
+        assertLimited(() -> limiter.onLoginAttempt("a@b.uz", "1.1.1.1"), 15 * 60);
+        assertThatCode(() -> limiter.onLoginAttempt("c@b.uz", "1.1.1.1")).doesNotThrowAnyException();
+    }
+
+    /** Bitta odam emailni bilsa ham o'qituvchini boshqa joydan kira olmaydigan qilib qo'ya olmaydi. */
+    @Test
+    void oneAddressCannotLockTheTeacherOut() {
+        for (int i = 0; i < 500; i++) {
+            try {
+                limiter.onLoginAttempt("a@b.uz", "6.6.6.6");
+            } catch (ApiException e) {
+                assertThat(e.code()).isEqualTo(ErrorCode.RATE_LIMITED);
+            }
+        }
+
+        assertThatCode(() -> limiter.onLoginAttempt("a@b.uz", "1.1.1.1")).doesNotThrowAnyException();
     }
 
     @Test
-    void successfulLoginClearsFailures() {
-        for (int i = 0; i < 10; i++) {
-            limiter.onLoginAttempt("a@b.uz");
+    void manyAddressesTogetherGetAHundredTries() {
+        for (int i = 0; i < 100; i++) {
+            limiter.onLoginAttempt("a@b.uz", "6.6.6." + i);
         }
-        limiter.onLoginSuccess("a@b.uz");
 
-        assertThatCode(() -> limiter.onLoginAttempt("a@b.uz")).doesNotThrowAnyException();
+        assertLimited(() -> limiter.onLoginAttempt("a@b.uz", "1.1.1.1"), 15 * 60);
+    }
+
+    @Test
+    void successfulLoginClearsOwnFailuresOnly() {
+        for (int i = 0; i < 99; i++) {
+            limiter.onLoginAttempt("a@b.uz", "6.6.6." + i);
+        }
+        limiter.onLoginAttempt("a@b.uz", "1.1.1.1");
+        limiter.onLoginSuccess("a@b.uz", "1.1.1.1");
+
+        assertThatCode(() -> limiter.onLoginAttempt("a@b.uz", "1.1.1.1")).doesNotThrowAnyException();
+        assertLimited(() -> limiter.onLoginAttempt("a@b.uz", "1.1.1.1"), 15 * 60);
+    }
+
+    /** Bitta maktabdagi 60 o'qituvchi dars boshida bir daqiqada kiradi, har biri parolni bir marta xato yozadi. */
+    @Test
+    void teachersOfOneSchoolCanAllLogIn() {
+        assertThatCode(() -> {
+            for (int teacher = 0; teacher < 60; teacher++) {
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    limiter.onAuthRequest("1.1.1.1");
+                    limiter.onLoginAttempt(teacher + "@b.uz", "1.1.1.1");
+                }
+            }
+        }).doesNotThrowAnyException();
+        assertLimited(() -> limiter.onAuthRequest("1.1.1.1"), 60);
     }
 
     @Test
     void resetMailsAreLimitedSilently() {
         for (int i = 0; i < 3; i++) {
-            assertThat(limiter.allowPasswordReset("a@b.uz", "1.1.1.1")).isTrue();
+            assertThat(limiter.allowPasswordReset("a@b.uz")).isTrue();
         }
 
-        assertThat(limiter.allowPasswordReset("a@b.uz", "1.1.1.1")).isFalse();
-        assertThat(limiter.allowPasswordReset("c@b.uz", "1.1.1.1")).isTrue();
+        assertThat(limiter.allowPasswordReset("a@b.uz")).isFalse();
+        assertThat(limiter.allowPasswordReset("c@b.uz")).isTrue();
+    }
+
+    @Test
+    void resetRequestsDoNotUseUpTheLogins() {
+        for (int i = 0; i < 60; i++) {
+            assertThat(limiter.allowPasswordResetFrom("1.1.1.1")).isTrue();
+        }
+
+        assertThat(limiter.allowPasswordResetFrom("1.1.1.1")).isFalse();
+        assertThatCode(() -> limiter.onAuthRequest("1.1.1.1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void playersAreLimitedOneByOne() {
+        UUID player = UUID.randomUUID();
+        for (int i = 0; i < 10; i++) {
+            limiter.onSubmission(player);
+        }
+        store.now = 4_000;
+
+        assertLimited(() -> limiter.onSubmission(player), 6);
+        assertThatCode(() -> limiter.onSubmission(UUID.randomUUID())).doesNotThrowAnyException();
+        store.now = 10_000;
+        assertThatCode(() -> limiter.onSubmission(player)).doesNotThrowAnyException();
+    }
+
+    /** Mijozning eng ko'p so'raydigan holatlari (client.ts, answers.ts) chegaraga yetmaydi. */
+    @Test
+    void realClientNeverReachesTheLimits() {
+        UUID player = UUID.randomUUID();
+        assertThatCode(() -> {
+            // Server 10 soniya xato qaytardi: javob har soniyada qayta ketadi. Aloqa har 0,5 soniyada uzilib ulandi.
+            for (int i = 0; i < 10; i++) {
+                limiter.onSubmission(player);
+            }
+            for (int i = 0; i < 20 * 3; i++) {
+                limiter.onPlayerState(player);
+            }
+            for (int i = 0; i < 4; i++) {
+                limiter.onPlayerReady(player);
+            }
+        }).doesNotThrowAnyException();
+    }
+
+    @Test
+    void floodsOfStateAndReadyAreStopped() {
+        UUID player = UUID.randomUUID();
+        for (int i = 0; i < 120; i++) {
+            limiter.onPlayerState(player);
+        }
+        for (int i = 0; i < 20; i++) {
+            limiter.onPlayerReady(player);
+        }
+
+        assertLimited(() -> limiter.onPlayerState(player), 10);
+        assertLimited(() -> limiter.onPlayerReady(player), 10);
+    }
+
+    @Test
+    void creatingGamesAndQuizzesIsLimitedPerTeacher() {
+        UUID teacher = UUID.randomUUID();
+        for (int i = 0; i < 30; i++) {
+            limiter.onGameCreation(teacher);
+        }
+        for (int i = 0; i < 60; i++) {
+            limiter.onQuizCreation(teacher);
+        }
+
+        assertLimited(() -> limiter.onGameCreation(teacher), 15 * 60);
+        assertLimited(() -> limiter.onQuizCreation(teacher), 15 * 60);
+        assertThatCode(() -> limiter.onGameCreation(UUID.randomUUID())).doesNotThrowAnyException();
     }
 
     @Test
     void emailIsNotStoredInKeys() {
-        limiter.onLoginAttempt("a@b.uz");
-        limiter.allowPasswordReset("a@b.uz", "1.1.1.1");
+        limiter.onLoginAttempt("a@b.uz", "1.1.1.1");
+        limiter.allowPasswordReset("a@b.uz");
 
         assertThat(store.counters.keySet()).noneMatch(k -> k.contains("a@b.uz"));
     }
@@ -171,7 +281,8 @@ class RateLimiterTest {
         assertThatCode(() -> {
             broken.onJoin("1.1.1.1");
             broken.onRightPin("1.1.1.1");
-            broken.onLoginSuccess("a@b.uz");
+            broken.onLoginSuccess("a@b.uz", "1.1.1.1");
+            broken.onSubmission(UUID.randomUUID());
         }).doesNotThrowAnyException();
     }
 }

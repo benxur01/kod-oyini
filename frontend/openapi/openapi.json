@@ -554,6 +554,40 @@
         }
       }
     },
+    "/api/games/{id}/players/remove": {
+      "post": {
+        "tags": [
+          "game-controller"
+        ],
+        "operationId": "kickAll",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePlayers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/games/{id}/next": {
       "post": {
         "tags": [
@@ -1124,6 +1158,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1149,6 +1191,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/games/{id}": {
+      "delete": {
+        "tags": [
+          "game-controller"
+        ],
+        "operationId": "delete_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -1519,6 +1585,24 @@
           "expectedStatus"
         ]
       },
+      "RemovePlayers": {
+        "type": "object",
+        "properties": {
+          "playerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 60,
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "playerIds"
+        ]
+      },
       "SubmissionInput": {
         "type": "object",
         "properties": {
@@ -1546,6 +1630,9 @@
             "type": "string"
           },
           "nickname": {
+            "type": "string"
+          },
+          "code": {
             "type": "string"
           }
         },
@@ -1645,7 +1732,9 @@
         "type": "object",
         "properties": {
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 0
           }
         }
       },
@@ -1654,7 +1743,8 @@
         "properties": {
           "email": {
             "type": "string",
-            "minLength": 1
+            "maxLength": 254,
+            "minLength": 0
           },
           "password": {
             "type": "string"
@@ -1994,6 +2084,15 @@
                 "$ref": "#/components/schemas/Scoreboard"
               }
             ]
+          },
+          "joinCode": {
+            "type": "string"
+          },
+          "joinAddress": {
+            "type": "string"
+          },
+          "judgeWorking": {
+            "type": "boolean"
           }
         }
       },

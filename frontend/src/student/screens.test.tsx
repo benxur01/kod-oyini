@@ -35,7 +35,8 @@ describe('Result', () => {
     const page = show(round({ status: 'UNGRADED', passed: 0, points: 0, basePoints: 0, streakBonus: 0 }));
     expect(screen.getByRole('heading', { name: "Tekshirib bo'lmadi" })).toBeTruthy();
     expect(screen.getByText('Seriyangiz saqlandi')).toBeTruthy();
-    expect(page.textContent).not.toContain('0 ball');
+    // Ball berilmagani yashirilmaydi, lekin ayb o'quvchida emasligi aytiladi
+    expect(page.textContent).toContain('Bu savolga ball berilmadi, lekin bu sizning xatoyingiz emas.');
     expect(document.body.dataset['fon']).toBe('calm');
   });
 
@@ -78,4 +79,10 @@ describe('sentText', () => {
     ["yo'lda", { answer: answer('pending') }, 'Javob yuborilmoqda'],
     ['yozilmagan', {}, 'Vaqt tugadi'],
   ])('%s', (_, over, title) => expect(sentText({ ...base, ...over })[1]).toBe(title));
+
+  it("kechikkan tekshiruvda ball va'da qilinmaydi: tekshirilmasa 0 ball, faqat seriya qoladi", () => {
+    const [, , text] = sentText({ ...base, submitted: true, delayed: true });
+    expect(text).toContain('seriyangiz saqlanadi');
+    expect(text).not.toMatch(/ball/);
+  });
 });

@@ -8,6 +8,8 @@ import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,7 +19,7 @@ import uz.kodoyini.common.RateLimiter;
 import uz.kodoyini.common.Tokens;
 
 @Service
-class PasswordResetService {
+public class PasswordResetService {
 
     static final Duration LIFETIME = Duration.ofMinutes(30);
     private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
@@ -31,10 +33,12 @@ class PasswordResetService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Executor executor;
+    private final ApplicationEventPublisher events;
 
     PasswordResetService(TeacherRepository teachers, PasswordResetRepository resets,
             RefreshTokenRepository refreshTokens, PasswordResetMailer mailer, PasswordEncoder encoder,
-            RateLimiter limiter, TransactionTemplate tx, Clock clock, @Qualifier("mailExecutor") Executor executor) {
+            RateLimiter limiter, TransactionTemplate tx, Clock clock, @Qualifier("mailExecutor") Executor executor,
+            ApplicationEventPublisher events) {
         this.teachers = teachers;
         this.resets = resets;
         this.refreshTokens = refreshTokens;
@@ -44,23 +48,40 @@ class PasswordResetService {
         this.tx = tx;
         this.clock = clock;
         this.executor = executor;
+        this.events = events;
     }
 
-    /** Hamma ish orqa fonda: javob matni ham, vaqti ham email bor-yo'qligini bildirmaydi. */
+    /**
+     * Emailga bog'liq hamma ish orqa fonda: javob matni ham, vaqti ham email bor-yo'qligini bildirmaydi. SMTP
+     * sozlanmagani esa har qanday emailga bir xil aytiladi.
+     */
     void requestReset(String rawEmail, String ip) {
-        if (rawEmail == null || rawEmail.isBlank()) {
+        if (!mailer.isAvailable()) {
+            throw new ApiException(ErrorCode.MAIL_UNAVAILABLE);
+        }
+        if (rawEmail == null || rawEmail.isBlank() || !limiter.allowPasswordResetFrom(ip)) {
             return;
         }
         String email = AuthService.normalizeEmail(rawEmail);
-        executor.execute(() -> {
-            try {
-                if (limiter.allowPasswordReset(email, ip)) {
-                    teachers.findByEmail(email).ifPresent(this::createAndSend);
-                }
-            } catch (RuntimeException e) {
-                log.error("Parolni tiklash xati yuborilmadi: {}", e.getClass().getSimpleName());
+        try {
+            executor.execute(() -> send(email));
+        } catch (TaskRejectedException e) {
+            log.warn("Parolni tiklash xatlari navbati to'lgan, so'rov tashlab yuborildi");
+        }
+    }
+
+    private void send(String email) {
+        try {
+            if (limiter.allowPasswordReset(email)) {
+                teachers.findByEmail(email).ifPresent(this::createAndSend);
             }
-        });
+        } catch (RuntimeException e) {
+            log.error("Parolni tiklash xati yuborilmadi: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Parol tiklandi: eski kirishlar bilan ochilgan WebSocket ulanishlari yopiladi. */
+    public record PasswordChanged(UUID teacherId) {
     }
 
     private void createAndSend(Teacher teacher) {
@@ -85,6 +106,7 @@ class PasswordResetService {
             teacher.changePassword(newHash);
             resets.useAll(teacherId, now);
             refreshTokens.revokeAll(teacherId, now);
+            events.publishEvent(new PasswordChanged(teacherId));
         });
     }
 

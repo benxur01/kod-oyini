@@ -315,8 +315,15 @@ class RedisJudgeIT {
         assertThat(meters.get("judge.queue.size").gauge().value()).isEqualTo(1);
         assertThat(meters.get("judge.worker.silence.seconds").gauge().value()).isEqualTo(-1);
 
-        redis.opsForZSet().add(JudgeMonitor.WORKERS, "judge-1", System.currentTimeMillis() - 30_000);
+        assertThat(judge.isWorking()).isFalse();
+
+        redis.opsForZSet().add(RedisJudge.WORKERS, "judge-1", System.currentTimeMillis() - 30_000);
         monitor.check();
         assertThat(meters.get("judge.worker.silence.seconds").gauge().value()).isBetween(25.0, 35.0);
+        assertThat(judge.isWorking()).isFalse();
+
+        // Bitta worker jim, ikkinchisi tirik.
+        redis.opsForZSet().add(RedisJudge.WORKERS, "judge-2", System.currentTimeMillis());
+        assertThat(judge.isWorking()).isTrue();
     }
 }

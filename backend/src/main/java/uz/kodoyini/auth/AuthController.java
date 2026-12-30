@@ -74,7 +74,7 @@ class AuthController {
 
     @PostMapping("/password/forgot")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    void forgot(@RequestBody ForgotRequest body, HttpServletRequest request) {
+    void forgot(@Valid @RequestBody ForgotRequest body, HttpServletRequest request) {
         resets.requestReset(body.email(), clientIp.of(request));
     }
 

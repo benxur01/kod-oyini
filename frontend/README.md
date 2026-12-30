@@ -11,10 +11,10 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-- O'quvchi: `/`, QR havolasi `/?pin=482913`. O'qituvchi: `/oqituvchi`, muharrir `/oqituvchi/muharrir/<id>`, hisobotlar `/oqituvchi/hisobotlar`.
+- O'quvchi: `/`, QR havolasi `/?pin=482913&kod=...` (kod: `../docs/api.md`, "Kirish kodi"). O'qituvchi: `/oqituvchi`, muharrir `/oqituvchi/muharrir/<id>`, hisobotlar `/oqituvchi/hisobotlar`.
 - Backend boshqa joyda bo'lsa: `BACKEND_URL=http://127.0.0.1:18080 npm run dev`.
 - `/api` va `/ws` Vite orqali backendga uzatiladi. Sahifa manzili backenddagi `ALLOWED_ORIGINS` da bo'lishi shart.
-- Telefondan sinash: `npm run dev -- --host`, keyin `ALLOWED_ORIGINS` ga `http://<kompyuter IP si>:5173` ni ham qo'shing. O'qituvchi `localhost` dan kiradi: kirish cookie si (`Secure`) oddiy http manzilda saqlanmaydi.
+- Telefondan sinash: `npm run dev -- --host`, keyin `ALLOWED_ORIGINS` ga `http://<kompyuter IP si>:5173` ni ham qo'shing va `PUBLIC_URL` ni shu manzilga o'zgartiring: lobbidagi QR kod shundan olinadi. O'qituvchi `localhost` dan kiradi: kirish cookie si (`Secure`) oddiy http manzilda saqlanmaydi.
 - Javoblarni kim baholashini backenddagi `APP_JUDGE` tanlaydi. `prod` da haqiqiy tekshiruvchi (`../judge/README.md`) ishlab turgan bo'lsin, aks holda hamma javob "Tekshirib bo'lmadi" bo'ladi. `dev` da odatda soxtasi ishlaydi.
 
 Bazangizga tegmaydigan vaqtinchalik backend: `npm run stack` (18080-port, Ctrl+C bilan o'chadi).
@@ -47,7 +47,7 @@ npm run preview    # http://localhost:4173, quyidagi xavfsizlik sarlavhalari bil
 - `/api` va `/ws` shu manzildan backendga (`/ws` da `Upgrade`), HTTPS bilan;
 - `.wasm` uchun `application/wasm`, `.mjs` uchun `text/javascript`;
 - gzip yoki brotli, ayniqsa `.wasm` va `.mjs` uchun: Python 13,5 MB, siqilganda taxminan 6,5 MB;
-- `/assets/*` va `/pyodide/*`: `Cache-Control: public, max-age=31536000, immutable` (nomida xesh yoki versiya bor), `index.html`: `no-cache`.
+- `/assets/*`, `/python/*` va `/pyodide/*`: `Cache-Control: public, max-age=31536000, immutable` (nomida xesh yoki versiya bor), `index.html`: `no-cache`.
 
 ### Sarlavhalar
 
@@ -60,6 +60,24 @@ Referrer-Policy: no-referrer
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
+`/python/*` da (o'quvchi kodi ishlaydigan worker) faqat `Content-Security-Policy` boshqa, qolgan sarlavhalar bir xil. `https://<sayt>` o'rniga saytning aniq manzili yoziladi, CSP bu yerda `'self'` bilan papkani cheklay olmaydi:
+
+```
+Content-Security-Policy: default-src 'none'; script-src 'wasm-unsafe-eval' https://<sayt>/pyodide/; connect-src https://<sayt>/pyodide/
+```
+
+Nginx misoli (`add_header` ichki `location` ga meros bo'lib o'tmaydi, shuning uchun hammasi qayta yoziladi):
+
+```nginx
+location /python/ {
+    add_header Content-Security-Policy "default-src 'none'; script-src 'wasm-unsafe-eval' https://<sayt>/pyodide/; connect-src https://<sayt>/pyodide/" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
+- Worker CSP si nima uchun: Python kodi `import js` orqali brauzer imkoniyatlariga yetadi. Bir brauzerda o'qituvchi ham kirgan bo'lsa, kod uning cookie si bilan `/api` ga so'rov yubora olmasin. Birinchi to'siq `src/python/lockdown.ts` (tarmoq va xotira o'chiriladi), bu sarlavha ikkinchisi. `npm run dev` da CSP yo'q, faqat birinchisi ishlaydi.
 - `'wasm-unsafe-eval'` Python (WebAssembly) uchun. Oddiy `unsafe-eval` ham, `unsafe-inline` skript ham kerak emas.
 - `style-src` dagi `'unsafe-inline'` CodeMirror uchun.
 - Eski Safari (15.4 dan oldingi) `connect-src 'self'` ga WebSocket ni kiritmaydi. Kerak bo'lsa `wss://<sayt>` qo'shing.
@@ -75,7 +93,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 | `teacher` | Kirish, o'yinlar ro'yxati, proyektor ekranlari |
 | `teacher/quiz` | Savollar muharriri: `store.ts` (o'zi saqlash, React'siz), `fields.ts` (chegaralar), `drafts.ts` (brauzerdagi nusxa) |
 | `teacher/reports` | Hisobotlar ro'yxati va hisobot |
-| `python` | Pyodide worker, namuna testni ishga tushirish, xatolarni o'zbekcha tushuntirish |
+| `python` | Pyodide worker, tarmoqni yopish (`lockdown.ts`), namuna testni ishga tushirish, xatolarni o'zbekcha tushuntirish |
 | `editor` | CodeMirror, telefon uchun belgilar qatori |
 | `ui`, `styles`, `lib` | Komponentlar, dizayndan ko'chirilgan CSS, mayda yordamchilar |
 

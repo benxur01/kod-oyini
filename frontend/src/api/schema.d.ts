@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{id}/players/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["kickAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{id}/next": {
         parameters: {
             query?: never;
@@ -452,6 +468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{id}/players/{playerId}": {
         parameters: {
             query?: never;
@@ -565,6 +597,9 @@ export interface components {
             /** Format: int32 */
             expectedIndex: number;
         };
+        RemovePlayers: {
+            playerIds: string[];
+        };
         SubmissionInput: {
             /** Format: uuid */
             gameTaskId: string;
@@ -574,6 +609,7 @@ export interface components {
         JoinRequest: {
             pin: string;
             nickname: string;
+            code?: string;
         };
         JoinResponse: {
             /** Format: uuid */
@@ -729,6 +765,9 @@ export interface components {
             gradedCount?: number;
             reveal?: components["schemas"]["HostReveal"];
             scoreboard?: components["schemas"]["Countdown"] | components["schemas"]["Finished"] | components["schemas"]["Grading"] | components["schemas"]["Lobby"] | components["schemas"]["Podium"] | components["schemas"]["Question"] | components["schemas"]["Reveal"] | components["schemas"]["Scoreboard"];
+            joinCode?: string;
+            joinAddress?: string;
+            judgeWorking?: boolean;
         };
         Kicked: components["schemas"]["ForPlayer"];
         Lobby: components["schemas"]["ForGame"] & {
@@ -1239,6 +1278,30 @@ export interface operations {
             };
         };
     };
+    kickAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePlayers"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     next: {
         parameters: {
             query?: never;
@@ -1636,7 +1699,9 @@ export interface operations {
     };
     checkPin: {
         parameters: {
-            query?: never;
+            query?: {
+                code?: string;
+            };
             header?: never;
             path: {
                 pin: string;
@@ -1671,6 +1736,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["TeacherResponse"];
                 };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -120,6 +120,48 @@ class GameEngineTest {
     }
 
     @Test
+    void kickingDuringGradingDoesNotWaitForTheirResult() {
+        Player ali = h.join("Ali");
+        Player vali = h.join("Vali");
+        openFirstQuestion();
+        Submission a = h.answer(ali, SubmissionStatus.PENDING);
+        h.answer(vali, SubmissionStatus.PENDING);
+        h.graded(a, SubmissionStatus.CORRECT, 2);
+        assertThat(h.game.getStatus()).isEqualTo(GameStatus.GRADING);
+
+        vali.kick(h.clock.instant());
+        h.engine.onPlayerLeft(h.game);
+
+        assertThat(h.game.getStatus()).isEqualTo(GameStatus.REVEAL);
+        assertThat(h.last(Reveal.class)).isEqualTo(new Reveal(0, 1, 0, 0, 0, 0, 0));
+    }
+
+    /** Savol yopilgandan keyin kirgan: javob berishga imkoni bo'lmagan, natijasi ham yo'q. */
+    @Test
+    void joiningDuringGradingIsNotAMissedQuestion() {
+        Player ali = h.join("Ali");
+        openFirstQuestion();
+        Submission a = h.answer(ali, SubmissionStatus.PENDING);
+        h.advance(1);
+        Player late = h.join("Kech");
+
+        h.advance(1);
+        h.graded(a, SubmissionStatus.CORRECT, 2);
+
+        assertThat(h.game.getStatus()).isEqualTo(GameStatus.REVEAL);
+        assertThat(h.last(Reveal.class)).isEqualTo(new Reveal(0, 1, 0, 0, 0, 0, 0));
+        assertThat(h.sent).noneMatch(o -> late.getId().equals(o.playerId()));
+        assertThat(h.states.forPlayer(h.game.getId(), new PlayerPrincipal(late.getId(), h.game.getId())).me().result())
+                .isNull();
+        // Keyingi savolda u ham hamma qatori: javobsiz qolsa, sanaladi.
+        h.engine.next(h.game);
+        h.engine.next(h.game);
+        h.advance(3);
+        h.advance(122);
+        assertThat(h.last(Reveal.class).missing()).isEqualTo(2);
+    }
+
+    @Test
     void emptyRoomDoesNotCloseTheQuestion() {
         openFirstQuestion();
 

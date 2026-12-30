@@ -17,12 +17,15 @@ public enum ErrorCode {
     GAME_FULL(HttpStatus.CONFLICT, "Xona to'lgan", "Xonada joy qolmadi: 60 o'quvchi bor."),
     GAME_OVER(HttpStatus.CONFLICT, "O'yin tugagan", "Bu o'yin tugagan."),
     WRONG_PHASE(HttpStatus.CONFLICT, "O'yin holati o'zgargan", "Bu amal o'yinning hozirgi holatiga mos emas."),
+    TOO_MANY_GAMES(HttpStatus.CONFLICT, "Ochiq o'yin ko'p", "Sizda 5 ta ochiq o'yin bor. Avval \"O'yinlarim\" sahifasidan bittasiga qaytib, uni yakunlang."),
+    TOO_MANY_QUIZZES(HttpStatus.CONFLICT, "O'yin ko'p", "Hisobingizda 200 ta o'yin bor. Keraksizini tahrirlash sahifasidan o'chiring."),
     QUIZ_EMPTY(HttpStatus.CONFLICT, "Savol yo'q", "O'yinda savol yo'q. Avval savol qo'shing."),
     VERSION_CONFLICT(HttpStatus.CONFLICT, "Savol o'zgargan", "Bu savol boshqa oynada o'zgartirilgan. Sahifani yangilang."),
     RESET_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "Havola ishlamaydi", "Tiklash havolasi eskirgan yoki ishlatilgan. Yangisini so'rang."),
     TOO_LATE(HttpStatus.CONFLICT, "Vaqt tugadi", "Bu savolga javob berish vaqti tugadi."),
     PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "Ma'lumot juda katta", "Yuborilgan ma'lumot juda katta."),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Ko'p urinish", "Juda ko'p urinish bo'ldi. Biroz kutib, qayta urining."),
+    MAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Xat yuborib bo'lmaydi", "Bu saytda xat yuborish sozlanmagan, parolni email orqali tiklab bo'lmaydi. Sayt egasiga murojaat qiling."),
     INTERNAL(HttpStatus.INTERNAL_SERVER_ERROR, "Serverda xato", "Serverda xato yuz berdi. Birozdan keyin qayta urining.");
 
     private final HttpStatus status;

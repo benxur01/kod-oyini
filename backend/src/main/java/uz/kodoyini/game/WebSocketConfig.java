@@ -18,14 +18,14 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private static final long HEARTBEAT = 10_000;
 
     private final StompAuthInterceptor auth;
-    private final PlayerSessions sessions;
+    private final Sockets sockets;
     private final TaskScheduler scheduler;
     private final AppProperties properties;
 
-    WebSocketConfig(StompAuthInterceptor auth, PlayerSessions sessions,
+    WebSocketConfig(StompAuthInterceptor auth, Sockets sockets,
             @Qualifier("taskScheduler") TaskScheduler scheduler, AppProperties properties) {
         this.auth = auth;
-        this.sessions = sessions;
+        this.sockets = sockets;
         this.scheduler = scheduler;
         this.properties = properties;
     }
@@ -52,11 +52,14 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
     @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(sockets.outboundFilter());
+    }
+
+    @Override
     public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
-        registration.addDecoratorFactory(sessions::track);
+        registration.addDecoratorFactory(sockets::track);
         registration.setMessageSizeLimit(16 * 1024);
         registration.setSendTimeLimit(10_000);
-        // Tokensiz ochilib turgan ulanish yopiladi.
-        registration.setTimeToFirstMessage(10_000);
     }
 }

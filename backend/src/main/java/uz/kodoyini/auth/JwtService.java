@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,15 +22,18 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Service;
+import uz.kodoyini.common.Tokens;
 
 /** O'qituvchining qisqa muddatli access tokeni (HS256). */
 @Service
 public class JwtService implements JwtDecoder {
 
     static final Duration LIFETIME = Duration.ofMinutes(15);
+    static final String PASSWORD_MARK = "pwd";
     private static final String ISSUER = "kod-oyini";
     private static final int MIN_SECRET_BYTES = 32;
 
+    private final byte[] secret;
     private final Clock clock;
     private final JwtEncoder encoder;
     private final NimbusJwtDecoder decoder;
@@ -46,6 +48,7 @@ public class JwtService implements JwtDecoder {
                     "JWT_SECRET berilmagan yoki 32 baytdan qisqa. Yaratish: openssl rand -base64 48");
         }
         SecretKey key = new SecretKeySpec(bytes, "HmacSHA256");
+        this.secret = bytes;
         this.clock = clock;
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
         this.decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
@@ -54,12 +57,26 @@ public class JwtService implements JwtDecoder {
         this.decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(timestamps, new JwtIssuerValidator(ISSUER)));
     }
 
-    AccessToken issue(UUID teacherId) {
+    /**
+     * Parolning belgisi: parol almashsa eski token WebSocket ulanishiga yaramaydi (TeacherAuth). BCrypt xeshida tasodifiy
+     * tuz bor, shuning uchun belgidan parolni taxmin qilib bo'lmaydi.
+     */
+    static String passwordMark(Teacher teacher) {
+        return Tokens.hash("access:" + teacher.getPasswordHash()).substring(0, 16);
+    }
+
+    /** Boshqa maqsad uchun alohida kalit: undan yasalgan qiymat token o'rniga o'tmaydi, token ham uning o'rniga. */
+    public byte[] deriveKey(String purpose) {
+        return Tokens.hmac(secret, "kod-oyini:" + purpose);
+    }
+
+    AccessToken issue(Teacher teacher) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(LIFETIME);
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
-                .subject(teacherId.toString())
+                .subject(teacher.getId().toString())
+                .claim(PASSWORD_MARK, passwordMark(teacher))
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .build();

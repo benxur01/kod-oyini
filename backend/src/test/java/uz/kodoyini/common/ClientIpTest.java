@@ -26,5 +26,16 @@ class ClientIpTest {
     void onlyTheAddressAddedByTheProxyIsTrusted() {
         assertThat(ip(true, "6.6.6.6, 91.1.1.1")).isEqualTo("91.1.1.1");
         assertThat(ip(true, null)).isEqualTo("10.0.0.1");
+        assertThat(ip(true, "unknown")).isEqualTo("unknown");
+    }
+
+    /** Uydagi bitta kompyuter o'z /64 idan istagan manzilni oladi, hisob esa bitta bo'lishi kerak. */
+    @Test
+    void ipv6AddressesOfOneNetworkAreCountedTogether() {
+        String first = ip(true, "2001:db8:1:2::1");
+
+        assertThat(ip(true, "2001:db8:1:2:ffff:ffff:ffff:ffff")).isEqualTo(first);
+        assertThat(ip(true, "2001:db8:1:3::1")).isNotEqualTo(first);
+        assertThat(ip(true, "::ffff:91.1.1.1")).isIn("91.1.1.1", "::ffff:91.1.1.1");
     }
 }
