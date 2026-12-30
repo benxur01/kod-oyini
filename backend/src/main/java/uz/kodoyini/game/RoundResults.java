@@ -1,0 +1,113 @@
+package uz.kodoyini.game;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import uz.kodoyini.game.GameEvent.PlayerPodium;
+import uz.kodoyini.game.GameEvent.PlayerResult;
+import uz.kodoyini.game.GameEvent.Podium;
+import uz.kodoyini.game.GameEvent.PodiumRow;
+import uz.kodoyini.game.GameEvent.Reveal;
+import uz.kodoyini.game.GameEvent.ScoreRow;
+import uz.kodoyini.game.GameEvent.Scoreboard;
+import uz.kodoyini.game.GameEvent.StreakRow;
+import uz.kodoyini.submission.Scoring;
+import uz.kodoyini.submission.Submission;
+import uz.kodoyini.submission.SubmissionStatus;
+
+/**
+ * Yopilgan savol natijalari: ballar allaqachon qo'shilgan. Hodisalar ham, GET /state ham shundan oladi, shuning
+ * uchun qayta ulangan mijoz aynan bir xil natijani ko'radi.
+ */
+final class RoundResults {
+
+    private static final int TOP = 5;
+    private static final int MIN_STREAK = 3;
+
+    private final GameTask task;
+    private final List<Player> players;
+    private final Map<UUID, Submission> submissions = new HashMap<>();
+    private final List<Player> ordered;
+    private final List<Player> previousOrder;
+
+    /** @param players chiqarilmagan o'quvchilar */
+    RoundResults(GameTask task, List<Player> players, Collection<Submission> submissions) {
+        this.task = task;
+        this.players = players;
+        submissions.forEach(s -> this.submissions.put(s.getPlayerId(), s));
+        this.ordered = Ranking.order(players);
+        // Birinchi savolgacha tartib yo'q edi, siljish ham yo'q.
+        this.previousOrder = task.getPosition() == 0 ? ordered
+                : Ranking.order(players, p -> p.getScore() - pointsOf(p));
+    }
+
+    Reveal reveal() {
+        int[] byStatus = new int[SubmissionStatus.values().length];
+        int missing = 0;
+        for (Player player : players) {
+            Submission s = submissions.get(player.getId());
+            if (s != null) {
+                byStatus[s.getStatus().ordinal()]++;
+            } else if (player.wasPresentAt(task.getRevealedAt())) {
+                missing++;
+            }
+        }
+        return new Reveal(task.getPosition(), byStatus[SubmissionStatus.CORRECT.ordinal()],
+                byStatus[SubmissionStatus.PARTIAL.ordinal()], byStatus[SubmissionStatus.WRONG.ordinal()],
+                byStatus[SubmissionStatus.SKIPPED.ordinal()], missing,
+                byStatus[SubmissionStatus.UNGRADED.ordinal()]);
+    }
+
+    /** Savol yopilgandan keyin kirgan o'quvchida null. */
+    PlayerResult resultOf(Player player) {
+        if (!player.wasPresentAt(task.getRevealedAt())) {
+            return null;
+        }
+        Submission s = submissions.get(player.getId());
+        SubmissionStatus status = s == null ? null : s.getStatus();
+        int points = pointsOf(player);
+        int bonus = status == SubmissionStatus.CORRECT ? Scoring.streakBonus(player.getStreak()) : 0;
+        int position = ordered.indexOf(player);
+        return new PlayerResult(PlayerResult.statusOf(status), s == null ? 0 : s.getPassed(), task.testCount(),
+                points - bonus, bonus, points, player.getStreak(), player.getScore(), position + 1,
+                rankChange(player, position), position == 0 ? null : ordered.get(position - 1).getNickname(),
+                Ranking.pointsToNext(ordered, position));
+    }
+
+    Scoreboard scoreboard() {
+        List<ScoreRow> top = ordered.stream().limit(TOP)
+                .map(p -> new ScoreRow(ordered.indexOf(p) + 1, p.getNickname(), p.getScore(),
+                        rankChange(p, ordered.indexOf(p))))
+                .toList();
+        List<StreakRow> streaks = Ranking.order(players, Player::getStreak).stream()
+                .filter(p -> p.getStreak() >= MIN_STREAK).limit(TOP)
+                .map(p -> new StreakRow(p.getNickname(), p.getStreak()))
+                .toList();
+        return new Scoreboard(top, streaks);
+    }
+
+    static Podium podium(List<Player> players) {
+        List<Player> ordered = Ranking.order(players);
+        return new Podium(ordered.stream().limit(3)
+                .map(p -> new PodiumRow(ordered.indexOf(p) + 1, p.getNickname(), p.getScore()))
+                .toList());
+    }
+
+    static PlayerPodium podiumOf(List<Player> ordered, Player player) {
+        int position = ordered.indexOf(player);
+        return new PlayerPodium(position + 1, player.getScore(), ordered.size(),
+                Ranking.pointsToNext(ordered, position));
+    }
+
+    private int pointsOf(Player player) {
+        Submission s = submissions.get(player.getId());
+        return s == null ? 0 : s.getPoints();
+    }
+
+    /** Musbat: shuncha pog'ona ko'tarildi. */
+    private int rankChange(Player player, int position) {
+        return previousOrder.indexOf(player) - position;
+    }
+}

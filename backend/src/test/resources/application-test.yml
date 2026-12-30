@@ -1,0 +1,6 @@
+# Faqat testlar uchun. Bu yerdagi qiymatlar boshqa joyda ishlatilmaydi.
+app:
+  jwt-secret: faqat-testlar-uchun-0123456789-0123456789
+  allowed-origins: http://localhost:5173
+  public-url: http://localhost:5173
+  judge: fake

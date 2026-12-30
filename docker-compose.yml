@@ -1,0 +1,115 @@
+# Ishga tushirish: .env.example dan .env yarating, keyin: docker compose up -d --build
+name: kod-oyini
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kodoyini}
+      POSTGRES_USER: ${POSTGRES_USER:-kodoyini}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env faylida POSTGRES_PASSWORD yo'q}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # 18-versiyadan boshlab ma'lumotlar shu papkaning ichidagi 18/ da turadi
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?.env faylida REDIS_PASSWORD yo'q}
+    # Redis'da faqat bazadan tiklanadigan ma'lumot bor, shuning uchun diskka yozilmaydi.
+    # judge: kod tekshiruvchining alohida foydalanuvchisi, faqat judge:* kalitlari va kerakli buyruqlar.
+    # JUDGE_REDIS_PASSWORD berilmasa, "off" qo'yiladi va u kira olmaydi. Qoidalar alohida-alohida yoziladi:
+    # bitta qatorga yozilsa, Redis hammasini foydalanuvchi nomi deb o'qiydi va ishga tushmaydi.
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --save
+      - ""
+      - --user
+      - judge
+      - "on"
+      - ${JUDGE_REDIS_PASSWORD:+>}${JUDGE_REDIS_PASSWORD:-off}
+      - resetchannels
+      - ~judge:*
+      - +ping
+      - +hello
+      - +auth
+      - +client|setinfo
+      - +client|setname
+      - +time
+      - +multi
+      - +exec
+      - +xreadgroup
+      - +xautoclaim
+      - +xclaim
+      - +xpending
+      - +xack
+      - +xdel
+      - +xadd
+      - +xgroup|create
+      - +xgroup|delconsumer
+      - +xinfo|consumers
+      - +get
+      - +set
+      - +strlen
+      - +zadd
+      - +zrem
+      - +zremrangebyscore
+    ports:
+      # Tekshiruvchi alohida serverda bo'lsa, bu yerga faqat ichki tarmoq yoki VPN manzili yoziladi, hech qachon 0.0.0.0
+      - "${REDIS_BIND:-127.0.0.1}:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-kodoyini}
+      POSTGRES_USER: ${POSTGRES_USER:-kodoyini}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?.env faylida JWT_SECRET yo'q}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?.env faylida ALLOWED_ORIGINS yo'q}
+      PUBLIC_URL: ${PUBLIC_URL:?.env faylida PUBLIC_URL yo'q}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      # Qiymatsiz: .env da bo'lmasa, profilning o'zi tanlaydi (prod: redis, dev: fake)
+      APP_JUDGE:
+    ports:
+      # Faqat shu kompyuterdan. Tashqariga HTTPS proksi (80/443) chiqadi, 7-bosqich
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+volumes:
+  postgres-data:

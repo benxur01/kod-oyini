@@ -1,0 +1,13 @@
+.env
+target/
+node_modules/
+dist/
+.idea/
+.vscode/
+*.log
+.venv/
+__pycache__/
+.claude/
+frontend/e2e/natija/
+playwright-report/
+test-results/

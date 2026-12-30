@@ -1,0 +1,33 @@
+# Faqat e2e testlar uchun. Asosiy "kod-oyini" loyihasidan butunlay alohida: boshqa nom, boshqa port, ma'lumot xotirada.
+name: kodoyini-e2e
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    pull_policy: never
+    environment:
+      POSTGRES_DB: kodoyini
+      POSTGRES_USER: kodoyini
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    ports: ["127.0.0.1:15432:5432"]
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      # -h: baza yaratilayotgan paytdagi vaqtinchalik server (faqat socket) tayyor deb hisoblanmasin
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kodoyini -d kodoyini"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  redis:
+    image: redis:8-alpine
+    pull_policy: never
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--save", ""]
+    ports: ["127.0.0.1:16379:6379"]
+    tmpfs: [/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

@@ -1,0 +1,61 @@
+package uz.kodoyini.game;
+
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import uz.kodoyini.game.GameDtos.GameSummary;
+
+/** Qulfli o'qish tranzaksiyadagi birinchi amal bo'lsin: avval o'qilgan nusxa eskirgan bo'lishi mumkin. */
+public interface GameRepository extends JpaRepository<Game, UUID> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from Game g where g.id = :id")
+    Optional<Game> lockById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from Game g where g.id = :id and g.teacherId = :teacherId")
+    Optional<Game> lockByIdAndTeacherId(UUID id, UUID teacherId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from Game g where g.pin = :pin and g.status <> uz.kodoyini.game.GameStatus.FINISHED")
+    Optional<Game> lockOpenByPin(String pin);
+
+    @Query("select g from Game g where g.pin = :pin and g.status <> uz.kodoyini.game.GameStatus.FINISHED")
+    Optional<Game> findOpenByPin(String pin);
+
+    /** Bitta so'rovda, yangisi birinchi. Boshlanmasdan yopilgan o'yinda ko'rsatadigan narsa yo'q, u ro'yxatga kirmaydi. */
+    @Query(value = """
+            select new uz.kodoyini.game.GameDtos$GameSummary(g.id, g.quizId, g.quizTitle,
+                case when g.status <> uz.kodoyini.game.GameStatus.FINISHED then g.pin end,
+                g.status, g.currentIndex,
+                case when g.status = uz.kodoyini.game.GameStatus.LOBBY
+                    then cast((select count(t.id) from Task t where t.quizId = g.quizId) as Integer)
+                    else g.taskCount end,
+                cast((select count(p.id) from Player p where p.gameId = g.id and p.kickedAt is null) as Integer),
+                g.createdAt, g.startedAt, g.finishedAt)
+            from Game g
+            where g.teacherId = :teacherId and (:anyQuiz = true or g.quizId = :quizId)
+            and ((:open = true and g.status <> uz.kodoyini.game.GameStatus.FINISHED)
+                or (:finished = true and g.status = uz.kodoyini.game.GameStatus.FINISHED and g.startedAt is not null))
+            order by g.createdAt desc, g.id
+            """, countQuery = """
+            select count(g.id) from Game g
+            where g.teacherId = :teacherId and (:anyQuiz = true or g.quizId = :quizId)
+            and ((:open = true and g.status <> uz.kodoyini.game.GameStatus.FINISHED)
+                or (:finished = true and g.status = uz.kodoyini.game.GameStatus.FINISHED and g.startedAt is not null))
+            """)
+    Page<GameSummary> search(UUID teacherId, boolean anyQuiz, UUID quizId, boolean open, boolean finished, Pageable page);
+
+    Optional<Game> findByIdAndTeacherId(UUID id, UUID teacherId);
+
+    boolean existsByIdAndTeacherId(UUID id, UUID teacherId);
+
+    @Query("select g from Game g where g.status <> uz.kodoyini.game.GameStatus.FINISHED")
+    List<Game> findOpen();
+}

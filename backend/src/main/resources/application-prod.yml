@@ -1,0 +1,8 @@
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+app:
+  # dev bilan birga yoqilib qolsa ham soxta tekshiruvchi tanlanmasin
+  judge: ${APP_JUDGE:redis}

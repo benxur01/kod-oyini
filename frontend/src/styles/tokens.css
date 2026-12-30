@@ -1,0 +1,93 @@
+/* Kod o'yini: "Stiker" uslubi tokenlari. Faqat o'zgaruvchilar. */
+:root {
+  /* Ranglar */
+  --lime: #C8F04B;
+  --sky: #7CC7FF;
+  --calm: #EAF6FF;
+  --white: #FFFFFF;
+  --ink: #15171A;
+  --coral: #FF5A3C;
+  --yellow: #FFD84A;
+  --ok: #22C55E;
+  --bad: #EF4444;
+
+  /* Matn ranglari (ok-text, bad-text va muted faqat oq yoki och fonda) */
+  --ok-text: #0B7A3B;
+  --bad-text: #B42318;
+  --muted: #4A4F57;
+
+  /* Kod muharriri (VS Code dark) */
+  --code-bg: #1e1e1e;
+  --code-text: #d4d4d4;
+  --code-line: #858585;
+  --code-keyword: #569cd6;
+  --code-string: #ce9178;
+  --code-number: #b5cea8;
+  --code-comment: #6a9955;
+  --code-function: #dcdcaa;
+  --code-class: #4ec9b0;
+  --code-error-bg: #452020;
+  --code-error-line: #B42318;
+  --code-select: #264f78;
+
+  /* Shriftlar */
+  --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;
+  --font-text: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-code: 'JetBrains Mono', Consolas, Menlo, monospace;
+
+  /* Oraliqlar: 4 ga karrali */
+  --s1: .25rem;
+  --s2: .5rem;
+  --s3: .75rem;
+  --s4: 1rem;
+  --s5: 1.25rem;
+  --s6: 1.5rem;
+  --s8: 2rem;
+  --s10: 2.5rem;
+  --s12: 3rem;
+  --s16: 4rem;
+
+  /* Harakat */
+  --fast: 150ms;
+  --slow: 300ms;
+  --ease: cubic-bezier(.2, .8, .3, 1);
+
+  /* Yuza o'lchamlari: telefon (standart) */
+  --line: 3px;
+  --drop: 4px;
+  --radius: 14px;
+  --radius-s: 10px;
+  --control: 48px;
+  --fs-s: .875rem;
+  --fs-m: 1rem;
+  --fs-l: 1.125rem;
+  --fs-h2: 1.25rem;
+  --fs-h1: 1.5rem;
+}
+
+/* Kompyuter va planshet */
+@media (min-width: 768px) {
+  :root {
+    --line: 4px;
+    --drop: 6px;
+    --radius: 20px;
+    --radius-s: 12px;
+    --fs-l: 1.25rem;
+    --fs-h2: 1.5rem;
+    --fs-h1: 2.25rem;
+  }
+}
+
+/* Proyektor: 1rem = 16px faqat 1920x1080 da, kichikroq ekranda hammasi teng kichrayadi */
+:root[data-yuza='proyektor'] {
+  --line: .375rem;
+  --drop: .625rem;
+  --radius: 1.75rem;
+  --radius-s: 1rem;
+  --control: 5.5rem;
+  --fs-s: 1.5rem;
+  --fs-m: 1.75rem;
+  --fs-l: 2.25rem;
+  --fs-h2: 3rem;
+  --fs-h1: 4rem;
+}

@@ -1,0 +1,1314 @@
+[
+  {
+    "id": "49-1",
+    "lesson": 49,
+    "lessonTitle": "Class va Object",
+    "title": "Birinchi klass",
+    "statement": "Car klassini yarating, unda brand = \"BMW\" klass atributi bo'lsin.",
+    "starterCode": "class Car:\n    pass",
+    "sampleCheck": "c = Car()\nprint(c.brand)",
+    "sampleOutput": "BMW",
+    "hiddenTests": [
+      {
+        "check": "print(Car.brand, Car().brand)",
+        "output": "BMW BMW"
+      },
+      {
+        "check": "a = Car()\nb = Car()\na.brand = \"Audi\"\nprint(a.brand, b.brand, Car.brand)",
+        "output": "Audi BMW BMW"
+      },
+      {
+        "check": "c = Car()\neski = c.brand\nCar.brand = \"Kia\"\nprint(eski, c.brand)",
+        "output": "BMW Kia"
+      }
+    ],
+    "solution": "class Car:\n    brand = \"BMW\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "49-2",
+    "lesson": 49,
+    "lessonTitle": "Class va Object",
+    "title": "Ikki obyekt",
+    "statement": "Dog klassida legs = 4 atributi bo'lsin. d1 va d2 obyektlarini yarating.",
+    "starterCode": "class Dog:\n    pass",
+    "sampleCheck": "print(d1.legs, d2.legs, d1 is d2)",
+    "sampleOutput": "4 4 False",
+    "hiddenTests": [
+      {
+        "check": "print(Dog.legs, Dog().legs)",
+        "output": "4 4"
+      },
+      {
+        "check": "print(isinstance(d1, Dog), isinstance(d2, Dog))",
+        "output": "True True"
+      },
+      {
+        "check": "d1.legs = 3\nprint(d1.legs, d2.legs)",
+        "output": "3 4"
+      }
+    ],
+    "solution": "class Dog:\n    legs = 4\nd1 = Dog()\nd2 = Dog()",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "49-3",
+    "lesson": 49,
+    "lessonTitle": "Class va Object",
+    "title": "Obyektga atribut",
+    "statement": "Book klassidan b obyektini yarating va unga title = \"Python\" atributini bering.",
+    "starterCode": "class Book:\n    pass\n",
+    "sampleCheck": "print(b.title)",
+    "sampleOutput": "Python",
+    "hiddenTests": [
+      {
+        "check": "print(isinstance(b, Book), b.title)",
+        "output": "True Python"
+      },
+      {
+        "check": "print(\"title\" in b.__dict__)",
+        "output": "True"
+      },
+      {
+        "check": "b.title = b.title + \" 3\"\nprint(b.title)",
+        "output": "Python 3"
+      }
+    ],
+    "solution": "class Book:\n    pass\nb = Book()\nb.title = \"Python\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "49-4",
+    "lesson": 49,
+    "lessonTitle": "Class va Object",
+    "title": "Klass atributini o'zgartirish",
+    "statement": "User klassida role = \"student\". Klass atributini \"teacher\" ga o'zgartiring.",
+    "starterCode": "class User:\n    role = \"student\"\n",
+    "sampleCheck": "print(User().role)",
+    "sampleOutput": "teacher",
+    "hiddenTests": [
+      {
+        "check": "print(User.role, User().role)",
+        "output": "teacher teacher"
+      },
+      {
+        "check": "a = User()\nb = User()\na.role = \"admin\"\nprint(a.role, b.role)",
+        "output": "admin teacher"
+      },
+      {
+        "check": "eski = User.role\nUser.role = \"director\"\nprint(eski, User().role)",
+        "output": "teacher director"
+      }
+    ],
+    "solution": "class User:\n    role = \"student\"\nUser.role = \"teacher\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "49-5",
+    "lesson": 49,
+    "lessonTitle": "Class va Object",
+    "title": "Obyektlar ro'yxati",
+    "statement": "Point klassi berilgan. points ro'yxatida 3 ta Point obyekti bo'lsin.",
+    "starterCode": "class Point:\n    pass\n",
+    "sampleCheck": "print(len(points), all(isinstance(p, Point) for p in points))",
+    "sampleOutput": "3 True",
+    "hiddenTests": [
+      {
+        "check": "print(isinstance(points, list))\nfor p in points:\n    print(type(p).__name__)",
+        "output": "True\nPoint\nPoint\nPoint"
+      },
+      {
+        "check": "p = points.pop()\nprint(len(points), isinstance(p, Point))",
+        "output": "2 True"
+      }
+    ],
+    "solution": "class Point:\n    pass\npoints = [Point() for _ in range(3)]",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "50-1",
+    "lesson": 50,
+    "lessonTitle": "__init__ va self",
+    "title": "Konstruktor",
+    "statement": "Student klassi name va age ni qabul qilib, atribut sifatida saqlasin.",
+    "starterCode": "class Student:\n    pass",
+    "sampleCheck": "s = Student(\"Ali\", 15)\nprint(s.name, s.age)",
+    "sampleOutput": "Ali 15",
+    "hiddenTests": [
+      {
+        "check": "s = Student(\"Lola\", 9)\nprint(s.name, s.age)",
+        "output": "Lola 9"
+      },
+      {
+        "check": "a = Student(\"Olim\", 12)\nb = Student(\"Sevara\", 14)\nprint(a.name, a.age)\nprint(b.name, b.age)",
+        "output": "Olim 12\nSevara 14"
+      },
+      {
+        "check": "s = Student(\"Madina\", 14)\ns.age = s.age + 1\nprint(s.name, s.age)",
+        "output": "Madina 15"
+      }
+    ],
+    "solution": "class Student:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "50-2",
+    "lesson": 50,
+    "lessonTitle": "__init__ va self",
+    "title": "Standart qiymat",
+    "statement": "Phone(model, price=100): price berilmasa 100 bo'lsin.",
+    "starterCode": "class Phone:\n    pass",
+    "sampleCheck": "a = Phone(\"A1\")\nb = Phone(\"B2\", 250)\nprint(a.price, b.price, b.model)",
+    "sampleOutput": "100 250 B2",
+    "hiddenTests": [
+      {
+        "check": "p = Phone(\"Galaxy\")\nprint(p.model, p.price)",
+        "output": "Galaxy 100"
+      },
+      {
+        "check": "p = Phone(\"Redmi\", price=300)\nprint(p.model, p.price)",
+        "output": "Redmi 300"
+      },
+      {
+        "check": "a = Phone(\"Eski\", 0)\nb = Phone(\"Yangi\")\nprint(a.price, b.price)",
+        "output": "0 100"
+      }
+    ],
+    "solution": "class Phone:\n    def __init__(self, model, price=100):\n        self.model = model\n        self.price = price",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "50-3",
+    "lesson": 50,
+    "lessonTitle": "__init__ va self",
+    "title": "Hisoblangan atribut",
+    "statement": "Rect(w, h) obyekt yaratilganda area = w * h atributini ham saqlasin.",
+    "starterCode": "class Rect:\n    pass",
+    "sampleCheck": "print(Rect(3, 4).area, Rect(5, 5).area)",
+    "sampleOutput": "12 25",
+    "hiddenTests": [
+      {
+        "check": "r = Rect(7, 2)\nprint(r.area)",
+        "output": "14"
+      },
+      {
+        "check": "a = Rect(2, 3)\nb = Rect(10, 10)\nprint(a.area, b.area)",
+        "output": "6 100"
+      },
+      {
+        "check": "print(Rect(0, 5).area, Rect(1.5, 2).area)",
+        "output": "0 3.0"
+      }
+    ],
+    "solution": "class Rect:\n    def __init__(self, w, h):\n        self.w = w\n        self.h = h\n        self.area = w * h",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "50-4",
+    "lesson": 50,
+    "lessonTitle": "__init__ va self",
+    "title": "Bo'sh ro'yxat",
+    "statement": "Team(name): har bir obyektda o'zining bo'sh members ro'yxati bo'lsin.",
+    "starterCode": "class Team:\n    pass",
+    "sampleCheck": "a = Team(\"A\")\nb = Team(\"B\")\na.members.append(\"Vali\")\nprint(a.members, b.members)",
+    "sampleOutput": "['Vali'] []",
+    "hiddenTests": [
+      {
+        "check": "t = Team(\"Lochin\")\nprint(t.members, len(t.members))",
+        "output": "[] 0"
+      },
+      {
+        "check": "a = Team(\"A\")\nb = Team(\"B\")\nb.members.append(\"Soli\")\nb.members.append(\"Guli\")\nprint(len(a.members), b.members)",
+        "output": "0 ['Soli', 'Guli']"
+      },
+      {
+        "check": "a = Team(\"A\")\na.members.append(\"Vali\")\nb = Team(\"A\")\nprint(b.members, a.members)",
+        "output": "[] ['Vali']"
+      }
+    ],
+    "solution": "class Team:\n    def __init__(self, name):\n        self.name = name\n        self.members = []",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "50-5",
+    "lesson": 50,
+    "lessonTitle": "__init__ va self",
+    "title": "Obyektlarni sanash",
+    "statement": "Player yaratilgan sari Player.count klass atributi 1 taga oshsin.",
+    "starterCode": "class Player:\n    count = 0",
+    "sampleCheck": "Player(); Player(); Player()\nprint(Player.count)",
+    "sampleOutput": "3",
+    "hiddenTests": [
+      {
+        "check": "print(Player.count)\np = Player()\nprint(Player.count)",
+        "output": "0\n1"
+      },
+      {
+        "check": "a = Player()\nb = Player()\nprint(a.count, b.count, Player.count)",
+        "output": "2 2 2"
+      },
+      {
+        "check": "for i in range(10):\n    Player()\nprint(Player.count)",
+        "output": "10"
+      }
+    ],
+    "solution": "class Player:\n    count = 0\n    def __init__(self):\n        Player.count += 1",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "51-1",
+    "lesson": 51,
+    "lessonTitle": "Klass metodlari",
+    "title": "Salomlashish",
+    "statement": "Person(name) klassiga hello() metodini yozing: \"Salom, Ali\" qaytarsin.",
+    "starterCode": "class Person:\n    def __init__(self, name):\n        self.name = name\n",
+    "sampleCheck": "print(Person(\"Ali\").hello())",
+    "sampleOutput": "Salom, Ali",
+    "hiddenTests": [
+      {
+        "check": "print(Person(\"Lola\").hello())",
+        "output": "Salom, Lola"
+      },
+      {
+        "check": "a = Person(\"Olim\")\nb = Person(\"Sevara\")\nprint(b.hello())\nprint(a.hello())",
+        "output": "Salom, Sevara\nSalom, Olim"
+      },
+      {
+        "check": "matn = Person(\"Vali\").hello()\nprint(matn.upper())",
+        "output": "SALOM, VALI"
+      }
+    ],
+    "solution": "class Person:\n    def __init__(self, name):\n        self.name = name\n    def hello(self):\n        return f\"Salom, {self.name}\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "51-2",
+    "lesson": 51,
+    "lessonTitle": "Klass metodlari",
+    "title": "Hisoblagich",
+    "statement": "Counter klassi: value 0 dan boshlanadi, inc() uni 1 ga oshiradi.",
+    "starterCode": "class Counter:\n    pass",
+    "sampleCheck": "c = Counter()\nc.inc(); c.inc()\nprint(c.value)",
+    "sampleOutput": "2",
+    "hiddenTests": [
+      {
+        "check": "c = Counter()\nprint(c.value)\nc.inc()\nprint(c.value)",
+        "output": "0\n1"
+      },
+      {
+        "check": "a = Counter()\nb = Counter()\na.inc()\na.inc()\na.inc()\nb.inc()\nprint(a.value, b.value)",
+        "output": "3 1"
+      },
+      {
+        "check": "c = Counter()\nfor i in range(100):\n    c.inc()\nprint(c.value)",
+        "output": "100"
+      }
+    ],
+    "solution": "class Counter:\n    def __init__(self):\n        self.value = 0\n    def inc(self):\n        self.value += 1",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "51-3",
+    "lesson": 51,
+    "lessonTitle": "Klass metodlari",
+    "title": "Bank hisobi",
+    "statement": "Account: balance = 0. deposit(x) qo'shadi; withdraw(x) pul yetsa ayirib True, aks holda False qaytaradi.",
+    "starterCode": "class Account:\n    pass",
+    "sampleCheck": "a = Account()\na.deposit(100)\nprint(a.withdraw(150), a.withdraw(40), a.balance)",
+    "sampleOutput": "False True 60",
+    "hiddenTests": [
+      {
+        "check": "a = Account()\na.deposit(50)\nprint(a.withdraw(50), a.balance)",
+        "output": "True 0"
+      },
+      {
+        "check": "a = Account()\nprint(a.balance, a.withdraw(10), a.balance)",
+        "output": "0 False 0"
+      },
+      {
+        "check": "a = Account()\nb = Account()\na.deposit(30)\na.deposit(20)\nb.deposit(5)\nprint(a.balance, b.balance)",
+        "output": "50 5"
+      },
+      {
+        "check": "a = Account()\na.deposit(100)\na.withdraw(60)\nprint(a.withdraw(60), a.balance)",
+        "output": "False 40"
+      }
+    ],
+    "solution": "class Account:\n    def __init__(self):\n        self.balance = 0\n    def deposit(self, x):\n        self.balance += x\n    def withdraw(self, x):\n        if x > self.balance:\n            return False\n        self.balance -= x\n        return True",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "51-4",
+    "lesson": 51,
+    "lessonTitle": "Klass metodlari",
+    "title": "Metod ichida metod",
+    "statement": "Circle(r): area() = 3.14 * r * r; info() \"Yuza: 12.56\" ko'rinishida qaytarsin (2 xona).",
+    "starterCode": "class Circle:\n    def __init__(self, r):\n        self.r = r\n",
+    "sampleCheck": "print(Circle(2).info())",
+    "sampleOutput": "Yuza: 12.56",
+    "hiddenTests": [
+      {
+        "check": "yuza = Circle(10).area()\nprint(f\"{yuza:.2f}\")",
+        "output": "314.00"
+      },
+      {
+        "check": "print(Circle(1).info())",
+        "output": "Yuza: 3.14"
+      }
+    ],
+    "solution": "class Circle:\n    def __init__(self, r):\n        self.r = r\n    def area(self):\n        return 3.14 * self.r * self.r\n    def info(self):\n        return f\"Yuza: {self.area():.2f}\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "51-5",
+    "lesson": 51,
+    "lessonTitle": "Klass metodlari",
+    "title": "@classmethod",
+    "statement": "Temp klassida from_f(f) klass metodi Farengeytdan Temp(c) obyekt yaratsin: c = (f-32)*5/9.",
+    "starterCode": "class Temp:\n    def __init__(self, c):\n        self.c = c\n",
+    "sampleCheck": "print(Temp.from_f(212).c)",
+    "sampleOutput": "100.0",
+    "hiddenTests": [
+      {
+        "check": "print(Temp.from_f(32).c)",
+        "output": "0.0"
+      },
+      {
+        "check": "t = Temp.from_f(-40)\nprint(type(t).__name__, t.c)",
+        "output": "Temp -40.0"
+      },
+      {
+        "check": "t = Temp(20)\nprint(t.from_f(50).c, t.c)",
+        "output": "10.0 20"
+      },
+      {
+        "check": "print(type(Temp.__dict__[\"from_f\"]).__name__)",
+        "output": "classmethod"
+      }
+    ],
+    "solution": "class Temp:\n    def __init__(self, c):\n        self.c = c\n    @classmethod\n    def from_f(cls, f):\n        return cls((f - 32) * 5 / 9)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "52-1",
+    "lesson": 52,
+    "lessonTitle": "Vorislik",
+    "title": "Meros olish",
+    "statement": "Animal klassidan Cat klassini yarating (bo'sh bo'lsa ham eat() ishlasin).",
+    "starterCode": "class Animal:\n    def eat(self):\n        return \"yeyapti\"\n",
+    "sampleCheck": "print(Cat().eat(), issubclass(Cat, Animal))",
+    "sampleOutput": "yeyapti True",
+    "hiddenTests": [
+      {
+        "check": "c = Cat()\nprint(isinstance(c, Animal), c.eat())",
+        "output": "True yeyapti"
+      },
+      {
+        "check": "print(Cat is Animal, issubclass(Animal, Cat))",
+        "output": "False False"
+      },
+      {
+        "check": "for x in [Animal(), Cat()]:\n    print(type(x).__name__, x.eat())",
+        "output": "Animal yeyapti\nCat yeyapti"
+      }
+    ],
+    "solution": "class Animal:\n    def eat(self):\n        return \"yeyapti\"\nclass Cat(Animal):\n    pass",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "52-2",
+    "lesson": 52,
+    "lessonTitle": "Vorislik",
+    "title": "super()",
+    "statement": "Student(Person): name va grade saqlasin, name uchun super().__init__ ishlating.",
+    "starterCode": "class Person:\n    def __init__(self, name):\n        self.name = name\n",
+    "sampleCheck": "s = Student(\"Lola\", 9)\nprint(s.name, s.grade, isinstance(s, Person))",
+    "sampleOutput": "Lola 9 True",
+    "hiddenTests": [
+      {
+        "check": "a = Student(\"Olim\", 11)\nb = Student(\"Sevara\", 7)\nprint(a.name, a.grade)\nprint(b.name, b.grade)",
+        "output": "Olim 11\nSevara 7"
+      },
+      {
+        "check": "print(issubclass(Student, Person), isinstance(Person(\"Ali\"), Student))",
+        "output": "True False"
+      },
+      {
+        "check": "def yangi_init(self, name):\n    self.name = name.upper()\n\nPerson.__init__ = yangi_init\nprint(Student(\"Lola\", 9).name)",
+        "output": "LOLA"
+      }
+    ],
+    "solution": "class Person:\n    def __init__(self, name):\n        self.name = name\nclass Student(Person):\n    def __init__(self, name, grade):\n        super().__init__(name)\n        self.grade = grade",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "52-3",
+    "lesson": 52,
+    "lessonTitle": "Vorislik",
+    "title": "Metod qo'shish",
+    "statement": "Vehicle dan Truck yarating va unga load() metodini qo'shing: \"yuk ortildi\".",
+    "starterCode": "class Vehicle:\n    def move(self):\n        return \"yuryapti\"\n",
+    "sampleCheck": "x = Truck()\nprint(x.move())\nprint(x.load())",
+    "sampleOutput": "yuryapti\nyuk ortildi",
+    "hiddenTests": [
+      {
+        "check": "print(issubclass(Truck, Vehicle), Truck().load())",
+        "output": "True yuk ortildi"
+      },
+      {
+        "check": "print(hasattr(Truck, \"load\"), hasattr(Vehicle, \"load\"))",
+        "output": "True False"
+      },
+      {
+        "check": "matn = Truck().load()\nprint(matn.upper())",
+        "output": "YUK ORTILDI"
+      }
+    ],
+    "solution": "class Vehicle:\n    def move(self):\n        return \"yuryapti\"\nclass Truck(Vehicle):\n    def load(self):\n        return \"yuk ortildi\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "52-4",
+    "lesson": 52,
+    "lessonTitle": "Vorislik",
+    "title": "Ota metodini kengaytirish",
+    "statement": "Manager(Employee): salary() ota natijasiga 500 qo'shib qaytarsin (super()).",
+    "starterCode": "class Employee:\n    def salary(self):\n        return 1000\n",
+    "sampleCheck": "print(Manager().salary(), Employee().salary())",
+    "sampleOutput": "1500 1000",
+    "hiddenTests": [
+      {
+        "check": "Employee.salary = lambda self: 2000\nprint(Manager().salary())",
+        "output": "2500"
+      },
+      {
+        "check": "print(issubclass(Manager, Employee), Manager().salary())",
+        "output": "True 1500"
+      },
+      {
+        "check": "class Boss(Manager):\n    pass\n\nprint(Boss().salary())",
+        "output": "1500"
+      }
+    ],
+    "solution": "class Employee:\n    def salary(self):\n        return 1000\nclass Manager(Employee):\n    def salary(self):\n        return super().salary() + 500",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "52-5",
+    "lesson": 52,
+    "lessonTitle": "Vorislik",
+    "title": "Ikki ota klass",
+    "statement": "Duck klassi Flyer va Swimmer dan meros olsin.",
+    "starterCode": "class Flyer:\n    def fly(self):\n        return \"uchadi\"\nclass Swimmer:\n    def swim(self):\n        return \"suzadi\"\n",
+    "sampleCheck": "d = Duck()\nprint(d.fly(), d.swim())",
+    "sampleOutput": "uchadi suzadi",
+    "hiddenTests": [
+      {
+        "check": "print(issubclass(Duck, Flyer), issubclass(Duck, Swimmer))",
+        "output": "True True"
+      },
+      {
+        "check": "print(hasattr(Flyer, \"swim\"), hasattr(Swimmer, \"fly\"), Duck().swim())",
+        "output": "False False suzadi"
+      },
+      {
+        "check": "for x in [Flyer(), Duck()]:\n    print(isinstance(x, Swimmer), x.fly())",
+        "output": "False uchadi\nTrue uchadi"
+      }
+    ],
+    "solution": "class Flyer:\n    def fly(self):\n        return \"uchadi\"\nclass Swimmer:\n    def swim(self):\n        return \"suzadi\"\nclass Duck(Flyer, Swimmer):\n    pass",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "53-1",
+    "lesson": 53,
+    "lessonTitle": "Polimorfizm",
+    "title": "Turli ovozlar",
+    "statement": "Dog va Cat klasslarida sound() metodi: \"Vov\" va \"Miyov\".",
+    "starterCode": "class Dog:\n    pass\nclass Cat:\n    pass",
+    "sampleCheck": "for a in [Dog(), Cat()]:\n    print(a.sound())",
+    "sampleOutput": "Vov\nMiyov",
+    "hiddenTests": [
+      {
+        "check": "print(Cat().sound(), Dog().sound())",
+        "output": "Miyov Vov"
+      },
+      {
+        "check": "print(Dog().sound() + \"-\" + Cat().sound())",
+        "output": "Vov-Miyov"
+      },
+      {
+        "check": "for a in [Cat(), Cat(), Dog()]:\n    print(a.sound())",
+        "output": "Miyov\nMiyov\nVov"
+      }
+    ],
+    "solution": "class Dog:\n    def sound(self):\n        return \"Vov\"\nclass Cat:\n    def sound(self):\n        return \"Miyov\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "53-2",
+    "lesson": 53,
+    "lessonTitle": "Polimorfizm",
+    "title": "Yuzalar yig'indisi",
+    "statement": "Square(a) va Rect(a, b) da area() yozing. total(shapes) yuzalar yig'indisini qaytarsin.",
+    "starterCode": "class Square:\n    pass\nclass Rect:\n    pass\ndef total(shapes):\n    pass",
+    "sampleCheck": "print(total([Square(3), Rect(2, 5)]))",
+    "sampleOutput": "19",
+    "hiddenTests": [
+      {
+        "check": "print(Square(4).area(), Rect(3, 6).area())",
+        "output": "16 18"
+      },
+      {
+        "check": "print(total([]))",
+        "output": "0"
+      },
+      {
+        "check": "print(total([Rect(1, 2), Rect(3, 4), Square(5), Square(1)]))",
+        "output": "40"
+      }
+    ],
+    "solution": "class Square:\n    def __init__(self, a):\n        self.a = a\n    def area(self):\n        return self.a ** 2\nclass Rect:\n    def __init__(self, a, b):\n        self.a, self.b = a, b\n    def area(self):\n        return self.a * self.b\ndef total(shapes):\n    return sum(s.area() for s in shapes)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "53-3",
+    "lesson": 53,
+    "lessonTitle": "Polimorfizm",
+    "title": "Metodni qayta yozish",
+    "statement": "Penguin(Bird): move() \"suzadi\" qaytarsin.",
+    "starterCode": "class Bird:\n    def move(self):\n        return \"uchadi\"\n",
+    "sampleCheck": "print(Bird().move(), Penguin().move())",
+    "sampleOutput": "uchadi suzadi",
+    "hiddenTests": [
+      {
+        "check": "print(issubclass(Penguin, Bird), Penguin().move())",
+        "output": "True suzadi"
+      },
+      {
+        "check": "for b in [Penguin(), Bird(), Penguin()]:\n    print(b.move())",
+        "output": "suzadi\nuchadi\nsuzadi"
+      },
+      {
+        "check": "class Bolakay(Penguin):\n    pass\n\nprint(Bolakay().move())",
+        "output": "suzadi"
+      }
+    ],
+    "solution": "class Bird:\n    def move(self):\n        return \"uchadi\"\nclass Penguin(Bird):\n    def move(self):\n        return \"suzadi\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "53-4",
+    "lesson": 53,
+    "lessonTitle": "Polimorfizm",
+    "title": "To'lov turlari",
+    "statement": "Cash va Card klasslarida pay(x) yozing: Cash x ni, Card x + 1% ni qaytarsin.",
+    "starterCode": "class Cash:\n    pass\nclass Card:\n    pass",
+    "sampleCheck": "print(*[p.pay(200) for p in (Cash(), Card())])",
+    "sampleOutput": "200 202.0",
+    "hiddenTests": [
+      {
+        "check": "print(Cash().pay(700), f\"{Card().pay(1000):.2f}\")",
+        "output": "700 1010.00"
+      },
+      {
+        "check": "print(f\"{Card().pay(50):.2f}\")",
+        "output": "50.50"
+      },
+      {
+        "check": "print(Cash().pay(0), f\"{Card().pay(0):.2f}\")",
+        "output": "0 0.00"
+      }
+    ],
+    "solution": "class Cash:\n    def pay(self, x):\n        return x\nclass Card:\n    def pay(self, x):\n        return x + x * 0.01",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "54-1",
+    "lesson": 54,
+    "lessonTitle": "Inkapsulyatsiya",
+    "title": "Protected atribut",
+    "statement": "Car(speed) tezlikni _speed atributida saqlasin.",
+    "starterCode": "class Car:\n    pass",
+    "sampleCheck": "print(Car(90)._speed)",
+    "sampleOutput": "90",
+    "hiddenTests": [
+      {
+        "check": "c = Car(120)\nprint(c._speed)",
+        "output": "120"
+      },
+      {
+        "check": "print(Car(0)._speed)",
+        "output": "0"
+      },
+      {
+        "check": "a = Car(60)\nb = Car(80)\nprint(a._speed, b._speed)",
+        "output": "60 80"
+      }
+    ],
+    "solution": "class Car:\n    def __init__(self, speed):\n        self._speed = speed",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "54-2",
+    "lesson": 54,
+    "lessonTitle": "Inkapsulyatsiya",
+    "title": "Private atribut",
+    "statement": "Safe(code): kod __code da saqlansin. check(x) to'g'ri bo'lsa True qaytarsin.",
+    "starterCode": "class Safe:\n    pass",
+    "sampleCheck": "s = Safe(\"12\")\nprint(s.check(\"12\"), s.check(\"00\"), hasattr(s, \"__code\"))",
+    "sampleOutput": "True False False",
+    "hiddenTests": [
+      {
+        "check": "s = Safe(\"7788\")\nprint(s.check(\"77\"), s.check(\"7788\"))",
+        "output": "False True"
+      },
+      {
+        "check": "s = Safe(\"55\")\nprint(hasattr(s, \"_Safe__code\"))",
+        "output": "True"
+      },
+      {
+        "check": "a = Safe(\"1\")\nb = Safe(\"2\")\nprint(a.check(\"1\"), a.check(\"2\"), b.check(\"2\"))",
+        "output": "True False True"
+      }
+    ],
+    "solution": "class Safe:\n    def __init__(self, code):\n        self.__code = code\n    def check(self, x):\n        return x == self.__code",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "54-3",
+    "lesson": 54,
+    "lessonTitle": "Inkapsulyatsiya",
+    "title": "Faqat o'qish metodi",
+    "statement": "Wallet: __money = 50. get_money() uni qaytarsin.",
+    "starterCode": "class Wallet:\n    pass",
+    "sampleCheck": "w = Wallet()\nprint(w.get_money(), 'money' in w.__dict__)",
+    "sampleOutput": "50 False",
+    "hiddenTests": [
+      {
+        "check": "w = Wallet()\nprint(hasattr(w, \"_Wallet__money\"), w.get_money())",
+        "output": "True 50"
+      },
+      {
+        "check": "w = Wallet()\nprint(w.get_money())\nprint(w.get_money())",
+        "output": "50\n50"
+      },
+      {
+        "check": "w = Wallet()\nw._Wallet__money = 80\nprint(w.get_money())",
+        "output": "80"
+      }
+    ],
+    "solution": "class Wallet:\n    def __init__(self):\n        self.__money = 50\n    def get_money(self):\n        return self.__money",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "54-4",
+    "lesson": 54,
+    "lessonTitle": "Inkapsulyatsiya",
+    "title": "Himoyalangan balans",
+    "statement": "Bank: __balance = 0. add(x) faqat x > 0 bo'lsa qo'shsin. balance() qaytarsin.",
+    "starterCode": "class Bank:\n    pass",
+    "sampleCheck": "b = Bank()\nb.add(100)\nb.add(-30)\nprint(b.balance())",
+    "sampleOutput": "100",
+    "hiddenTests": [
+      {
+        "check": "b = Bank()\nb.add(10)\nb.add(20)\nb.add(-5)\nb.add(5)\nprint(b.balance())",
+        "output": "35"
+      },
+      {
+        "check": "b = Bank()\nprint(b.balance())\nb.add(0)\nprint(b.balance())",
+        "output": "0\n0"
+      },
+      {
+        "check": "a = Bank()\nb = Bank()\na.add(7)\nprint(a.balance(), b.balance())",
+        "output": "7 0"
+      },
+      {
+        "check": "print(hasattr(Bank(), \"_Bank__balance\"))",
+        "output": "True"
+      }
+    ],
+    "solution": "class Bank:\n    def __init__(self):\n        self.__balance = 0\n    def add(self, x):\n        if x > 0:\n            self.__balance += x\n    def balance(self):\n        return self.__balance",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "54-5",
+    "lesson": 54,
+    "lessonTitle": "Inkapsulyatsiya",
+    "title": "Private metod",
+    "statement": "Robot: __secret() \"42\" qaytarsin; tell() uni chaqirib \"Kod: 42\" qaytarsin.",
+    "starterCode": "class Robot:\n    pass",
+    "sampleCheck": "r = Robot()\nprint(r.tell())\nprint(hasattr(r, \"__secret\"))",
+    "sampleOutput": "Kod: 42\nFalse",
+    "hiddenTests": [
+      {
+        "check": "r = Robot()\nprint(r._Robot__secret() + \"!\")",
+        "output": "42!"
+      },
+      {
+        "check": "def yangi(*args):\n    return \"77\"\n\nRobot._Robot__secret = yangi\nprint(Robot().tell())",
+        "output": "Kod: 77"
+      },
+      {
+        "check": "matn = Robot().tell()\nprint(matn.upper())",
+        "output": "KOD: 42"
+      }
+    ],
+    "solution": "class Robot:\n    def __secret(self):\n        return \"42\"\n    def tell(self):\n        return \"Kod: \" + self.__secret()",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "55-1",
+    "lesson": 55,
+    "lessonTitle": "Getter va Setter",
+    "title": "@property",
+    "statement": "Person(first, last): full xossasi \"Ali Valiyev\" qaytarsin (qavssiz chaqiriladi).",
+    "starterCode": "class Person:\n    def __init__(self, first, last):\n        self.first = first\n        self.last = last\n",
+    "sampleCheck": "print(Person(\"Ali\", \"Valiyev\").full)",
+    "sampleOutput": "Ali Valiyev",
+    "hiddenTests": [
+      {
+        "check": "print(Person(\"Lola\", \"Karimova\").full)",
+        "output": "Lola Karimova"
+      },
+      {
+        "check": "a = Person(\"Olim\", \"Aliyev\")\nb = Person(\"Sevara\", \"Umarova\")\nprint(b.full)\nprint(a.full)",
+        "output": "Sevara Umarova\nOlim Aliyev"
+      }
+    ],
+    "solution": "class Person:\n    def __init__(self, first, last):\n        self.first = first\n        self.last = last\n    @property\n    def full(self):\n        return f\"{self.first} {self.last}\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "55-2",
+    "lesson": 55,
+    "lessonTitle": "Getter va Setter",
+    "title": "Setter bilan tekshirish",
+    "statement": "Student.age: manfiy qiymat berilsa o'zgarmasin.",
+    "starterCode": "class Student:\n    def __init__(self):\n        self._age = 10\n",
+    "sampleCheck": "s = Student()\ns.age = 15\ns.age = -3\nprint(s.age)",
+    "sampleOutput": "15",
+    "hiddenTests": [
+      {
+        "check": "s = Student()\ns.age = 0\ns.age = -1\nprint(s.age)",
+        "output": "0"
+      },
+      {
+        "check": "s = Student()\nprint(s.age)\ns.age = -1\nprint(s.age)",
+        "output": "10\n10"
+      },
+      {
+        "check": "s = Student()\ns.age = 12\ns.age = -100\ns.age = 18\ns.age = -5\nprint(s.age)",
+        "output": "18"
+      },
+      {
+        "check": "a = Student()\nb = Student()\na.age = 20\nprint(a.age, b.age)",
+        "output": "20 10"
+      }
+    ],
+    "solution": "class Student:\n    def __init__(self):\n        self._age = 10\n    @property\n    def age(self):\n        return self._age\n    @age.setter\n    def age(self, v):\n        if v >= 0:\n            self._age = v",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "55-3",
+    "lesson": 55,
+    "lessonTitle": "Getter va Setter",
+    "title": "ValueError",
+    "statement": "Product.price setter: 0 dan kichik bo'lsa ValueError chiqarsin.",
+    "starterCode": "class Product:\n    def __init__(self):\n        self._price = 0\n",
+    "sampleCheck": "p = Product()\np.price = 20\ntry:\n    p.price = -1\nexcept ValueError:\n    print('xato')\nprint(p.price)",
+    "sampleOutput": "xato\n20",
+    "hiddenTests": [
+      {
+        "check": "p = Product()\np.price = 0\ntry:\n    p.price = -1\nexcept ValueError:\n    print(\"ushlandi\", p.price)",
+        "output": "ushlandi 0"
+      },
+      {
+        "check": "p = Product()\nprint(p.price)\np.price = 15\nprint(p.price)",
+        "output": "0\n15"
+      },
+      {
+        "check": "p = Product()\np.price = 7.5\ntry:\n    p.price = -0.5\nexcept ValueError:\n    print(\"ushlandi\", p.price)",
+        "output": "ushlandi 7.5"
+      }
+    ],
+    "solution": "class Product:\n    def __init__(self):\n        self._price = 0\n    @property\n    def price(self):\n        return self._price\n    @price.setter\n    def price(self, v):\n        if v < 0:\n            raise ValueError\n        self._price = v",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "55-4",
+    "lesson": 55,
+    "lessonTitle": "Getter va Setter",
+    "title": "Faqat o'qiladigan xossa",
+    "statement": "Square(a): area xossasi a*a qaytarsin, uni o'zgartirib bo'lmasin.",
+    "starterCode": "class Square:\n    def __init__(self, a):\n        self.a = a\n",
+    "sampleCheck": "s = Square(6)\nprint(s.area)\ntry:\n    s.area = 1\nexcept AttributeError:\n    print('mumkin emas')",
+    "sampleOutput": "36\nmumkin emas",
+    "hiddenTests": [
+      {
+        "check": "print(Square(3).area, Square(10).area)",
+        "output": "9 100"
+      },
+      {
+        "check": "s = Square(4)\ntry:\n    s.area = 99\nexcept AttributeError:\n    print(\"ushlandi\", s.area)",
+        "output": "ushlandi 16"
+      },
+      {
+        "check": "print(Square(0).area, Square(1.5).area)",
+        "output": "0 2.25"
+      }
+    ],
+    "solution": "class Square:\n    def __init__(self, a):\n        self.a = a\n    @property\n    def area(self):\n        return self.a * self.a",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "56-1",
+    "lesson": 56,
+    "lessonTitle": "Dunder metodlar",
+    "title": "__str__",
+    "statement": "Book(title): print(book) \"Kitob: Python\" chiqarsin.",
+    "starterCode": "class Book:\n    def __init__(self, title):\n        self.title = title\n",
+    "sampleCheck": "print(Book(\"Python\"))",
+    "sampleOutput": "Kitob: Python",
+    "hiddenTests": [
+      {
+        "check": "print(Book(\"Alifbo\"))",
+        "output": "Kitob: Alifbo"
+      },
+      {
+        "check": "matn = str(Book(\"Ona tili\"))\nprint(matn + \"!\")",
+        "output": "Kitob: Ona tili!"
+      },
+      {
+        "check": "for b in [Book(\"Fizika\"), Book(\"Kimyo\")]:\n    print(b)",
+        "output": "Kitob: Fizika\nKitob: Kimyo"
+      }
+    ],
+    "solution": "class Book:\n    def __init__(self, title):\n        self.title = title\n    def __str__(self):\n        return f\"Kitob: {self.title}\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "56-2",
+    "lesson": 56,
+    "lessonTitle": "Dunder metodlar",
+    "title": "__repr__",
+    "statement": "Point(x, y): ro'yxatda chiqarilganda Point(1, 2) ko'rinsin.",
+    "starterCode": "class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n",
+    "sampleCheck": "print([Point(1, 2)])",
+    "sampleOutput": "[Point(1, 2)]",
+    "hiddenTests": [
+      {
+        "check": "print([Point(9, 4), Point(-5, 0)])",
+        "output": "[Point(9, 4), Point(-5, 0)]"
+      },
+      {
+        "check": "print(repr(Point(10, 20)))",
+        "output": "Point(10, 20)"
+      },
+      {
+        "check": "print({\"a\": Point(7, 8)})",
+        "output": "{'a': Point(7, 8)}"
+      }
+    ],
+    "solution": "class Point:\n    def __init__(self, x, y):\n        self.x, self.y = x, y\n    def __repr__(self):\n        return f\"Point({self.x}, {self.y})\"",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "56-3",
+    "lesson": 56,
+    "lessonTitle": "Dunder metodlar",
+    "title": "__len__",
+    "statement": "Playlist(songs): len(playlist) qo'shiqlar sonini qaytarsin.",
+    "starterCode": "class Playlist:\n    def __init__(self, songs):\n        self.songs = songs\n",
+    "sampleCheck": "print(len(Playlist([\"a\", \"b\", \"c\"])))",
+    "sampleOutput": "3",
+    "hiddenTests": [
+      {
+        "check": "print(len(Playlist([])))",
+        "output": "0"
+      },
+      {
+        "check": "print(len(Playlist([\"Bahor\", \"Yoz\", \"Bahor\", \"Bahor\"])))",
+        "output": "4"
+      },
+      {
+        "check": "p = Playlist([\"a\"])\np.songs.append(\"b\")\nprint(len(p))",
+        "output": "2"
+      }
+    ],
+    "solution": "class Playlist:\n    def __init__(self, songs):\n        self.songs = songs\n    def __len__(self):\n        return len(self.songs)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "56-4",
+    "lesson": 56,
+    "lessonTitle": "Dunder metodlar",
+    "title": "__add__",
+    "statement": "Money(n): ikki obyektni + qilganda yangi Money hosil bo'lsin.",
+    "starterCode": "class Money:\n    def __init__(self, n):\n        self.n = n\n",
+    "sampleCheck": "a = Money(5)\nb = Money(7)\nc = a + b\nprint(c.n, type(c).__name__, a.n)",
+    "sampleOutput": "12 Money 5",
+    "hiddenTests": [
+      {
+        "check": "c = Money(100) + Money(250)\nprint(c.n)",
+        "output": "350"
+      },
+      {
+        "check": "a = Money(3)\nb = Money(4)\nc = a + b\nprint(c is a, c is b, a.n, b.n)",
+        "output": "False False 3 4"
+      },
+      {
+        "check": "c = Money(1) + Money(2) + Money(3)\nprint(type(c).__name__, c.n)",
+        "output": "Money 6"
+      }
+    ],
+    "solution": "class Money:\n    def __init__(self, n):\n        self.n = n\n    def __add__(self, o):\n        return Money(self.n + o.n)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "56-5",
+    "lesson": 56,
+    "lessonTitle": "Dunder metodlar",
+    "title": "__eq__",
+    "statement": "User(id): id lari bir xil obyektlar == bo'lsin.",
+    "starterCode": "class User:\n    def __init__(self, id):\n        self.id = id\n",
+    "sampleCheck": "print(User(1) == User(1), User(1) == User(2))",
+    "sampleOutput": "True False",
+    "hiddenTests": [
+      {
+        "check": "print(User(5) == User(6), User(5) == User(5))",
+        "output": "False True"
+      },
+      {
+        "check": "print(User(3) != User(3))\nprint(User(3) != User(4))",
+        "output": "False\nTrue"
+      },
+      {
+        "check": "n = 1000\nprint(User(n * 1000) == User(n * 1000))",
+        "output": "True"
+      },
+      {
+        "check": "users = [User(1), User(2), User(1)]\nprint(users.count(User(1)))",
+        "output": "2"
+      }
+    ],
+    "solution": "class User:\n    def __init__(self, id):\n        self.id = id\n    def __eq__(self, o):\n        return self.id == o.id",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "57-1",
+    "lesson": 57,
+    "lessonTitle": "Modullar",
+    "title": "import math",
+    "statement": "root(x) funksiyasi math modulidan foydalanib ildiz qaytarsin.",
+    "starterCode": "def root(x):\n    pass",
+    "sampleCheck": "print(root(49), root(2.25))",
+    "sampleOutput": "7.0 1.5",
+    "hiddenTests": [
+      {
+        "check": "print(root(144), root(0))",
+        "output": "12.0 0.0"
+      },
+      {
+        "check": "print(root(0.25), root(1))",
+        "output": "0.5 1.0"
+      },
+      {
+        "check": "print(f\"{root(2):.3f}\")",
+        "output": "1.414"
+      }
+    ],
+    "solution": "import math\ndef root(x):\n    return math.sqrt(x)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "57-2",
+    "lesson": 57,
+    "lessonTitle": "Modullar",
+    "title": "from ... import",
+    "statement": "math modulidan faqat factorial ni import qiling va f(n) da ishlating.",
+    "starterCode": "def f(n):\n    pass",
+    "sampleCheck": "print(f(5))\nprint(factorial(3))",
+    "sampleOutput": "120\n6",
+    "hiddenTests": [
+      {
+        "check": "print(f(0), f(1), f(6))",
+        "output": "1 1 720"
+      },
+      {
+        "check": "print(\"math\" in globals(), \"sqrt\" in globals(), factorial(4))",
+        "output": "False False 24"
+      },
+      {
+        "check": "print(factorial.__module__, f(10))",
+        "output": "math 3628800"
+      }
+    ],
+    "solution": "from math import factorial\ndef f(n):\n    return factorial(n)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "57-3",
+    "lesson": 57,
+    "lessonTitle": "Modullar",
+    "title": "Taxallus (as)",
+    "statement": "math modulini m nomi bilan import qiling. up(x) sonni yuqoriga yaxlitlasin.",
+    "starterCode": "def up(x):\n    pass",
+    "sampleCheck": "print(up(4.2), m.floor(4.9))",
+    "sampleOutput": "5 4",
+    "hiddenTests": [
+      {
+        "check": "print(up(7), up(0.1))",
+        "output": "7 1"
+      },
+      {
+        "check": "print(up(-2.5), up(-3))",
+        "output": "-2 -3"
+      },
+      {
+        "check": "print(m.__name__, m.sqrt(16))",
+        "output": "math 4.0"
+      }
+    ],
+    "solution": "import math as m\ndef up(x):\n    return m.ceil(x)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "57-4",
+    "lesson": 57,
+    "lessonTitle": "Modullar",
+    "title": "collections.Counter",
+    "statement": "top(text) eng ko'p uchragan harfni qaytarsin (Counter).",
+    "starterCode": "def top(text):\n    pass",
+    "sampleCheck": "print(top(\"banana\"))",
+    "sampleOutput": "a",
+    "hiddenTests": [
+      {
+        "check": "print(top(\"kakku\"))",
+        "output": "k"
+      },
+      {
+        "check": "print(top(\"z\"))",
+        "output": "z"
+      },
+      {
+        "check": "print(top(\"xyyzzz\"), top(\"ddda\"))",
+        "output": "z d"
+      }
+    ],
+    "solution": "from collections import Counter\ndef top(text):\n    return Counter(text).most_common(1)[0][0]",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "58-1",
+    "lesson": 58,
+    "lessonTitle": "Fayllar",
+    "title": "Faylga yozish",
+    "statement": "save(text) matnni note.txt fayliga yozsin (with open).",
+    "starterCode": "def save(text):\n    pass",
+    "sampleCheck": "save(\"Salom\")\nprint(open(\"note.txt\").read())",
+    "sampleOutput": "Salom",
+    "hiddenTests": [
+      {
+        "check": "save(\"Kod yozamiz\")\nwith open(\"note.txt\") as f:\n    print(f.read())",
+        "output": "Kod yozamiz"
+      },
+      {
+        "check": "save(\"bir\\nikki\\nuch\")\nwith open(\"note.txt\") as f:\n    print(f.read())",
+        "output": "bir\nikki\nuch"
+      },
+      {
+        "check": "save(\"123\")\nwith open(\"note.txt\") as f:\n    print(int(f.read()) + 1)",
+        "output": "124"
+      }
+    ],
+    "solution": "def save(text):\n    with open(\"note.txt\", \"w\") as f:\n        f.write(text)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "58-2",
+    "lesson": 58,
+    "lessonTitle": "Fayllar",
+    "title": "Qatorlarni sanash",
+    "statement": "count_lines(path) fayldagi qatorlar sonini qaytarsin.",
+    "starterCode": "def count_lines(path):\n    pass",
+    "sampleCheck": "with open(\"a.txt\", \"w\") as f:\n    f.write(\"1\\n2\\n3\\n\")\nprint(count_lines(\"a.txt\"))",
+    "sampleOutput": "3",
+    "hiddenTests": [
+      {
+        "check": "open(\"bosh.txt\", \"w\").close()\nprint(count_lines(\"bosh.txt\"))",
+        "output": "0"
+      },
+      {
+        "check": "with open(\"gap.txt\", \"w\") as f:\n    f.write(\"Salom dunyo\\nBugun havo yaxshi\\n\")\nprint(count_lines(\"gap.txt\"))",
+        "output": "2"
+      },
+      {
+        "check": "with open(\"ism.txt\", \"w\") as f:\n    f.write(\"Ali\\nVali\\nLola\\nOlim\")\nprint(count_lines(\"ism.txt\"))",
+        "output": "4"
+      }
+    ],
+    "solution": "def count_lines(path):\n    with open(path) as f:\n        return len(f.readlines())",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "58-3",
+    "lesson": 58,
+    "lessonTitle": "Fayllar",
+    "title": "Oxiriga qo'shish",
+    "statement": "add(line) log.txt oxiriga yangi qator qo'shsin (eski matn o'chmasin).",
+    "starterCode": "def add(line):\n    pass",
+    "sampleCheck": "open(\"log.txt\", \"w\").close()\nadd(\"bir\")\nadd(\"ikki\")\nprint(open(\"log.txt\").read().split())",
+    "sampleOutput": "['bir', 'ikki']",
+    "hiddenTests": [
+      {
+        "check": "with open(\"log.txt\", \"w\") as f:\n    f.write(\"eski\\n\")\nadd(\"yangi\")\nprint(open(\"log.txt\").read().split())",
+        "output": "['eski', 'yangi']"
+      },
+      {
+        "check": "open(\"log.txt\", \"w\").close()\nadd(\"Ali keldi\")\nadd(\"Lola ketdi\")\nfor qator in open(\"log.txt\"):\n    if qator.strip():\n        print(qator.strip())",
+        "output": "Ali keldi\nLola ketdi"
+      },
+      {
+        "check": "open(\"log.txt\", \"w\").close()\nfor i in [3, 1, 2, 1]:\n    add(str(i))\nprint(open(\"log.txt\").read().split())",
+        "output": "['3', '1', '2', '1']"
+      }
+    ],
+    "solution": "def add(line):\n    with open(\"log.txt\", \"a\") as f:\n        f.write(line + \"\\n\")",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "58-4",
+    "lesson": 58,
+    "lessonTitle": "Fayllar",
+    "title": "Sonlar yig'indisi",
+    "statement": "total(path): har qatorida bitta son bor fayldagi sonlar yig'indisini qaytarsin.",
+    "starterCode": "def total(path):\n    pass",
+    "sampleCheck": "with open(\"n.txt\", \"w\") as f:\n    f.write(\"10\\n20\\n5\")\nprint(total(\"n.txt\"))",
+    "sampleOutput": "35",
+    "hiddenTests": [
+      {
+        "check": "with open(\"m.txt\", \"w\") as f:\n    f.write(\"-5\\n10\\n-2\\n\")\nprint(total(\"m.txt\"))",
+        "output": "3"
+      },
+      {
+        "check": "open(\"bosh.txt\", \"w\").close()\nprint(total(\"bosh.txt\"))",
+        "output": "0"
+      },
+      {
+        "check": "with open(\"katta.txt\", \"w\") as f:\n    f.write(\"100\\n200\\n300\\n400\\n\")\nprint(total(\"katta.txt\"))",
+        "output": "1000"
+      }
+    ],
+    "solution": "def total(path):\n    with open(path) as f:\n        return sum(int(x) for x in f)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "59-1",
+    "lesson": 59,
+    "lessonTitle": "JSON va CSV",
+    "title": "dict -> JSON",
+    "statement": "to_json(d) lug'atni JSON matniga aylantirsin.",
+    "starterCode": "def to_json(d):\n    pass",
+    "sampleCheck": "s = to_json({\"a\": 1})\nprint(type(s).__name__, s)",
+    "sampleOutput": "str {\"a\": 1}",
+    "hiddenTests": [
+      {
+        "check": "import json\ns = to_json({\"ism\": \"Lola\", \"ballar\": [5, 4]})\nd = json.loads(s)\nprint(d[\"ism\"], d[\"ballar\"])",
+        "output": "Lola [5, 4]"
+      },
+      {
+        "check": "import json\ns = to_json({\"a\": True, \"b\": None})\nprint(json.loads(s))",
+        "output": "{'a': True, 'b': None}"
+      },
+      {
+        "check": "import json\ns = to_json({\"shahar\": \"Farg'ona\"})\nprint(json.loads(s)[\"shahar\"])",
+        "output": "Farg'ona"
+      }
+    ],
+    "solution": "import json\ndef to_json(d):\n    return json.dumps(d)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "59-2",
+    "lesson": 59,
+    "lessonTitle": "JSON va CSV",
+    "title": "JSON -> dict",
+    "statement": "get_name(s) JSON matnidan \"name\" qiymatini qaytarsin.",
+    "starterCode": "def get_name(s):\n    pass",
+    "sampleCheck": "print(get_name('{\"name\": \"Ali\", \"age\": 12}'))",
+    "sampleOutput": "Ali",
+    "hiddenTests": [
+      {
+        "check": "print(get_name('{\"age\": 13, \"name\": \"Lola\"}'))",
+        "output": "Lola"
+      },
+      {
+        "check": "print(get_name('{\"name\":\"Sardor\",\"age\":9}'))",
+        "output": "Sardor"
+      },
+      {
+        "check": "print(get_name('{\"name\": \"Valiyev, Ali\", \"age\": 14}'))",
+        "output": "Valiyev, Ali"
+      }
+    ],
+    "solution": "import json\ndef get_name(s):\n    return json.loads(s)[\"name\"]",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "59-3",
+    "lesson": 59,
+    "lessonTitle": "JSON va CSV",
+    "title": "JSON fayl",
+    "statement": "save(d) lug'atni data.json ga yozsin, load() uni o'qib qaytarsin.",
+    "starterCode": "def save(d):\n    pass\ndef load():\n    pass",
+    "sampleCheck": "save({\"ball\": 90})\nprint(load()[\"ball\"])",
+    "sampleOutput": "90",
+    "hiddenTests": [
+      {
+        "check": "save({\"ism\": \"Lola\", \"ballar\": [5, 4]})\nd = load()\nprint(d[\"ism\"], d[\"ballar\"])",
+        "output": "Lola [5, 4]"
+      },
+      {
+        "check": "save({\"a\": 1})\nsave({\"b\": 2})\nprint(load())",
+        "output": "{'b': 2}"
+      },
+      {
+        "check": "import json\nsave({\"x\": 7, \"y\": None})\nwith open(\"data.json\") as f:\n    print(json.load(f))",
+        "output": "{'x': 7, 'y': None}"
+      },
+      {
+        "check": "with open(\"data.json\", \"w\") as f:\n    f.write('{\"k\": 3}')\nprint(load())",
+        "output": "{'k': 3}"
+      }
+    ],
+    "solution": "import json\ndef save(d):\n    with open(\"data.json\", \"w\") as f:\n        json.dump(d, f)\ndef load():\n    with open(\"data.json\") as f:\n        return json.load(f)",
+    "timeLimitSeconds": 120
+  },
+  {
+    "id": "59-4",
+    "lesson": 59,
+    "lessonTitle": "JSON va CSV",
+    "title": "CSV o'qish",
+    "statement": "names(text): \"name,age\" sarlavhali CSV matnidan ismlar ro'yxatini qaytarsin.",
+    "starterCode": "def names(text):\n    pass",
+    "sampleCheck": "print(names(\"name,age\\nAli,12\\nLola,13\"))",
+    "sampleOutput": "['Ali', 'Lola']",
+    "hiddenTests": [
+      {
+        "check": "print(names(\"name,age\\nOlim,10\"))",
+        "output": "['Olim']"
+      },
+      {
+        "check": "print(names(\"name,age\"))",
+        "output": "[]"
+      },
+      {
+        "check": "print(names(\"name,age\\nVali,15\\nAli,12\\nVali,9\"))",
+        "output": "['Vali', 'Ali', 'Vali']"
+      }
+    ],
+    "solution": "import csv, io\ndef names(text):\n    return [r[\"name\"] for r in csv.DictReader(io.StringIO(text))]",
+    "timeLimitSeconds": 120
+  }
+]

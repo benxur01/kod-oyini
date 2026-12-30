@@ -1,0 +1,13 @@
+/* CodeMirror ni dizayndagi .editor ko'rinishiga keltiradi */
+.editor--live { font-size: var(--fs-code, 1rem); }
+.editor--live:has(.cm-focused) { box-shadow: 0 0 0 4px var(--yellow), 0 0 0 7px var(--ink); }
+.editor--live .cm-editor { background: none; color: inherit; outline: none; }
+.editor--live .cm-scroller { font-family: var(--font-code); line-height: 1.6; padding-block: .6em; scrollbar-width: thin; scrollbar-color: #6B6B6B transparent; }
+.editor--live .cm-content { padding: 0; min-height: 11.2em; caret-color: #FFFFFF; }
+.editor--live .cm-line { padding: 0 1em 0 .4em; }
+.editor--live .cm-gutters { background: none; border: 0; color: var(--code-line); }
+.editor--live .cm-lineNumbers .cm-gutterElement { min-width: 0; padding: 0 .7em 0 .9em; }
+.editor--live .cm-line.is-bad { background: var(--code-error-bg); }
+.editor--live .cm-gutterElement.is-bad { background: var(--code-error-line); color: var(--white); font-weight: 700; }
+.editor--live .cm-line::selection, .editor--live .cm-line ::selection { background: var(--code-select); }
+.editor--live .cm-focused .cm-matchingBracket { background: #4B5B4B; outline: 1px solid #888888; }

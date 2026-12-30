@@ -1,0 +1,51 @@
+# Kod tekshiruvchi. Alohida serverda ishlaydi: Docker soketi unga shu serverda root huquqini beradi.
+#   docker compose -f docker-compose.judge.yml up -d --build
+# Bitta kompyuterda asosiy loyiha bilan birga ishlatish: judge/README.md
+name: kod-oyini-judge
+
+services:
+  # O'quvchi kodi ishlaydigan image. Bu xizmat faqat uni yig'adi va darhol tugaydi, konteynerlarni worker yaratadi.
+  sandbox:
+    image: kod-oyini-sandbox:latest
+    build:
+      context: ./judge
+      target: sandbox
+    entrypoint: ["python", "-V"]
+    network_mode: none
+    restart: "no"
+
+  worker:
+    image: kod-oyini-judge:latest
+    build:
+      context: ./judge
+      target: worker
+    restart: unless-stopped
+    depends_on:
+      sandbox:
+        condition: service_completed_successfully
+    environment:
+      JUDGE_NAME: ${JUDGE_NAME:-judge-1}
+      JUDGE_REDIS_HOST: ${JUDGE_REDIS_HOST:?.env faylida JUDGE_REDIS_HOST yo'q}
+      JUDGE_REDIS_PORT: ${JUDGE_REDIS_PORT:-6379}
+      JUDGE_REDIS_PASSWORD: ${JUDGE_REDIS_PASSWORD:?.env faylida JUDGE_REDIS_PASSWORD yo'q}
+      JUDGE_REDIS_TLS: ${JUDGE_REDIS_TLS:-false}
+      JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-}
+      JUDGE_CPUSET: ${JUDGE_CPUSET:-}
+      JUDGE_RUNTIME: ${JUDGE_RUNTIME:-}
+    group_add:
+      # Docker soketining guruhi: stat -c %g /var/run/docker.sock
+      - ${DOCKER_GID:?.env faylida DOCKER_GID yo'q}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 256
+    # Boshlangan tekshiruvlar tugashiga ulgursin (ko'pi bilan 25 soniya)
+    stop_grace_period: 60s
+
+networks:
+  default:
+    name: ${JUDGE_NETWORK:-kod-oyini-judge}
+    external: ${JUDGE_NETWORK_EXTERNAL:-false}

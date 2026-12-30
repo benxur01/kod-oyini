@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: kod-oyini
+  datasource:
+    # logServerErrorDetail=false: xato matnida email va ismlar logga chiqmasin
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:kodoyini}?logServerErrorDetail=false
+    username: ${POSTGRES_USER:kodoyini}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+          time_zone: UTC
+        order_inserts: true
+        order_updates: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: 2s
+      connect-timeout: 2s
+      repositories:
+        enabled: false
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  web:
+    resources:
+      add-mappings: false
+    error:
+      include-message: never
+      include-stacktrace: never
+
+server:
+  port: ${PORT:8080}
+  # Aks holda ayrim muhitlarda Spring X-Forwarded-For ga o'zi ishonib qoladi (TRUST_PROXY ga qarang)
+  request:
+    header:
+      forwarded:
+        strategy: none
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false
+
+app:
+  jwt-secret: ${JWT_SECRET:}
+  allowed-origins: ${ALLOWED_ORIGINS:}
+  public-url: ${PUBLIC_URL:}
+  trust-proxy: ${TRUST_PROXY:false}
+  mail-from: ${MAIL_FROM:}
+  # Kod tekshiruvchi: redis (alohida serverdagi judge/), none (hamma javob UNGRADED) yoki fake (faqat dev va test)
+  judge: ${APP_JUDGE:redis}

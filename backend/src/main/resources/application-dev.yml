@@ -1,0 +1,6 @@
+spring:
+  config:
+    # Loyiha ildizidagi .env (backend/ papkasidan ishga tushirilganda)
+    import: optional:file:../.env[.properties]
+app:
+  judge: ${APP_JUDGE:fake}
