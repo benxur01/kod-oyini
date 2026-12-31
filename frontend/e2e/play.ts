@@ -139,8 +139,9 @@ export class Teacher {
 
   async openEditor(title: string): Promise<QuizEditorPage> {
     await this.choose(title, 'Tahrirlash');
-    await expect(this.page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    // Nomi ro'yxatdagi kartada ham sarlavha: avval muharrirning o'zi, keyin savollar yuklangani
     await expect(this.page.getByRole('button', { name: 'Yopish' })).toBeVisible();
+    await expect(this.page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     return new QuizEditorPage(this.page);
   }
 

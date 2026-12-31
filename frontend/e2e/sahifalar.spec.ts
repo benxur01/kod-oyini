@@ -106,6 +106,7 @@ test("O'yinlarim: qidiruv, tartib, ko'rinish va uch nuqta amallari", async ({ ro
   await expect(search).toHaveValue('');
   // Boshqa sahifadan Enter bilan
   await menu(page).getByRole('link', { name: 'Hisobotlar' }).click();
+  await expect(page.getByRole('heading', { name: 'Hisobotlar', exact: true })).toBeVisible();
   await search.fill('vor');
   await search.press('Enter');
   await expect(titles(page)).toHaveText(['Vorislik']);
@@ -443,7 +444,7 @@ test("hisobot: umumiy, ishtirokchilar va savollar", async ({ room }) => {
 
   await page.getByRole('tab', { name: 'Umumiy' }).click();
   await teacher.press("O'yinni ko'rish");
-  await expect(page.getByRole('heading', { name: 'Sinov' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sinov', exact: true })).toBeVisible();
   await page.goBack();
   await teacher.press("Yana o'ynash");
   await teacher.readPin();

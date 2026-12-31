@@ -61,9 +61,11 @@ function EditorPage({ quizId, session }: { quizId: string; session: string }) {
   }, [editor, queries]);
   const leaving = useLeaveGuard(editor, session);
   const created = state.quizId;
+  // Chiqish hal bo'lguncha manzil almashmaydi: har qanday o'tish to'xtatilgan chiqishni bekor qilib yuboradi.
+  const settled = !leaving.pending;
   useEffect(() => {
-    if (quizId === NEW && created !== null) void navigate(editorPath(created), { replace: true, state: { muharrir: session } });
-  }, [quizId, created, session, navigate]);
+    if (quizId === NEW && created !== null && settled) void navigate(editorPath(created), { replace: true, state: { muharrir: session } });
+  }, [quizId, created, settled, session, navigate]);
   // Tor ekranda maydonlar ro'yxatning tagida: savol tanlangani ko'rinsin.
   useEffect(() => {
     if (selected !== null && matchMedia('(max-width: 1023px)').matches) document.querySelector('.edform')?.scrollIntoView();
@@ -211,19 +213,20 @@ function useLeaveGuard(editor: QuizEditor, session: string) {
   const [asking, setAsking] = useState(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     !allowed.current && sessionOf(nextLocation) !== session && currentLocation.pathname !== nextLocation.pathname && editor.hasUnsaved());
-  const pending = useRef(blocker);
-  useEffect(() => { pending.current = blocker; });
+  /** Saqlash natijasini kutayotgan urinish. O'qituvchi javob bersa yoki yangisi boshlansa, eskisining natijasi hisobga olinmaydi. */
+  const attempt = useRef<typeof blocker | null>(null);
 
+  // Holat nomiga emas, urinishning o'ziga qaraladi: "Qolish" va keyingi chiqish bitta chizishga tushsa, holat 'blocked' ligicha ko'rinadi.
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
-    let active = true;
+    attempt.current = blocker;
     void editor.flush().then(done => {
-      if (!active) return;
-      if (done) pending.current.proceed?.();
+      if (attempt.current !== blocker) return;
+      if (done) blocker.proceed();
       else setAsking(true);
     });
-    return () => { active = false; };
-  }, [blocker.state, editor]);
+    return () => { attempt.current = null; };
+  }, [blocker, editor]);
 
   useEffect(() => {
     const onUnload = (event: BeforeUnloadEvent) => { if (editor.hasUnsaved()) event.preventDefault(); };
@@ -237,11 +240,16 @@ function useLeaveGuard(editor: QuizEditor, session: string) {
     };
   }, [editor]);
 
+  const answer = () => {
+    attempt.current = null;
+    setAsking(false);
+  };
   return {
     asking,
+    pending: blocker.state !== 'unblocked',
     allow: () => { allowed.current = true; },
-    leave: () => { setAsking(false); blocker.proceed?.(); },
-    stay: () => { setAsking(false); blocker.reset?.(); },
+    leave: () => { answer(); blocker.proceed?.(); },
+    stay: () => { answer(); blocker.reset?.(); },
   };
 }
 

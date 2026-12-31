@@ -297,6 +297,8 @@ test("parolni tiklash va ikki oynada bir vaqtda yangilash", async ({ room }) => 
   const { page } = teacher;
   await teacher.signOut();
   await page.getByRole('button', { name: 'Parolni unutdim' }).click();
+  // Kirish sahifasida ham "Email" bor: yangi sahifa chizilmasdan yozilsa, yozuv eskisida qolib ketadi
+  await expect(page.getByRole('heading', { name: 'Parolni tiklash' })).toBeVisible();
   await page.getByLabel('Email').fill(teacher.email);
   await page.getByRole('button', { name: 'Havolani yuborish' }).click();
   await expect(page.getByText('havola yuborildi')).toBeVisible();

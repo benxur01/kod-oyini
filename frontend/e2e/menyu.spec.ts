@@ -175,6 +175,15 @@ test("muharrir: Yopish va Orqaga saqlanmagan savolni so'raydi, chiqishda qoralam
     await dialog.getByRole('button', { name: 'Qolish' }).click();
     await expect(page.getByLabel('Savol', { exact: true })).toHaveValue('Yarim savol');
   }
+  // "Qolish" dan keyin sahifa chizilishga ulgurmasdan Orqaga: sekin kompyuterda shunday bo'ladi
+  await editor.press('Yopish');
+  await dialog.getByRole('button', { name: 'Qolish' }).evaluate((button: HTMLElement) => {
+    button.click();
+    history.back();
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Qolish' }).click();
+  await expect(dialog).toBeHidden();
   await editor.press('Yopish');
   await dialog.getByRole('button', { name: 'Baribir chiqish' }).click();
 
@@ -183,6 +192,29 @@ test("muharrir: Yopish va Orqaga saqlanmagan savolni so'raydi, chiqishda qoralam
   await page.getByRole('dialog', { name: 'Saqlanmagan savollar bor' }).getByRole('button', { name: "O'chirib chiqish" }).click();
   await expect(page.getByRole('heading', { name: 'Xush kelibsiz' })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test("muharrir: yangi o'yin yaratilayotganda Yopish: «Baribir chiqish» chiqaradi, qoralama yaratilgan o'yinda turadi", async ({ room }) => {
+  const teacher = await room.teacher();
+  const { page } = teacher;
+  const editor = await teacher.createBlankQuiz();
+  let release = () => {};
+  const released = new Promise<void>(done => { release = done; });
+  await page.route('**/api/quizzes', async route => {
+    await released;
+    await route.continue();
+  });
+  const creating = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/quizzes'));
+  await page.getByLabel('Savol', { exact: true }).fill('Yarim savol');
+  await creating;
+  const dialog = page.getByRole('dialog', { name: 'Tugallanmagan savol bor' });
+  await editor.press('Yopish');
+  release();
+  await expect(dialog).toContainText('1-savol saqlanmagan.');
+  await dialog.getByRole('button', { name: 'Baribir chiqish' }).click();
+  await expect(page.getByRole('heading', { name: "O'yinlarim" })).toBeVisible();
+  await teacher.openEditor("Nomsiz o'yin");
+  await expect(page.getByLabel('Savol', { exact: true })).toHaveValue('Yarim savol');
 });
 
 test("telefon: PIN aylantirmasdan ko'rinadi, besh band doim ochiq turadi, sahifa kengaymaydi", async ({ room }) => {
