@@ -1,0 +1,51 @@
+# frontend/Caddyfile dagi sayt bloki ichiga qo'shiladi (render/Dockerfile).
+
+# Render shu yo'lni tekshirib turadi. Javobni Caddy beradi, backend emas: 0.1 protsessorda backend bir necha daqiqa yonadi va dars
+# paytida 5 soniyadan sekin javob berishi mumkin, Render esa bir daqiqadan keyin o'yin o'rtasida qayta yoqib yuborardi.
+# Backend o'chib qolsa, konteynerning o'zi o'chadi (yoq.sh) va Render buni baribir ko'radi.
+log_skip /tirik
+handle /tirik {
+	respond 200
+}
+
+# Backend yonib bo'lguncha (yoq.sh /tmp/tayyor ni yaratguncha) sahifa o'rniga "uyg'onyapti" ko'rinadi va o'zi yangilanadi.
+# API ga esa darhol 503: ochiq turgan telefonlar qayta-qayta so'rab, backendning yonishini sekinlashtirmasin.
+@sahifa_erta {
+	method GET HEAD
+	not path /api /api/* /ws /tirik
+	not path_regexp \.[^/]*$
+	not file {
+		root /tmp
+		try_files /tayyor
+	}
+}
+rewrite @sahifa_erta /kutish.html
+@api_erta {
+	path /api /api/* /ws
+	not file {
+		root /tmp
+		try_files /tayyor
+	}
+}
+log_skip @api_erta
+rewrite @api_erta /yonyapti
+handle /yonyapti {
+	respond 503
+}
+
+# O'quvchi javobi ekran yangilanishidan oldin o'tadi: umumiy navbat 3 ta (Dockerfile), bu yerda 8 ta
+handle /api/games/*/submissions {
+	reverse_proxy 127.0.0.1:8080 {
+		import navbat.caddy 8
+		transport http {
+			keepalive 10s
+		}
+	}
+}
+
+# WebSocket dars oxirigacha ochiq turadi, navbatda sanalmasin: Caddy hisobni manzil nomi bo'yicha yuritadi
+handle /ws {
+	reverse_proxy localhost:8080 {
+		header_up X-Forwarded-For {header.CF-Connecting-IP}
+	}
+}

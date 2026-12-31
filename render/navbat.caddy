@@ -1,0 +1,9 @@
+# reverse_proxy ichiga qo'shiladi: import navbat.caddy <backendga bir vaqtda ketadigan so'rovlar soni>
+# 0.1 protsessorda 30 telefonning so'rovlari birdan backendga kirsa, hech biri telefon kutadigan 4-10 soniyada ulgurmaydi, telefonlar
+# qayta yuboradi va o'yin to'xtab qoladi (sinalgan). Shuning uchun ortig'i Caddy'da kutadi va telefon kutmay qo'ysa, navbatdan tushadi.
+header_up X-Forwarded-For {header.CF-Connecting-IP}
+unhealthy_request_count {args[0]}
+lb_try_duration 30s
+lb_try_interval 100ms
+# Backendga ketgan so'rov telefon uzilsa ham oxirigacha o'z o'rnini egallab turadi: aks holda navbat backendning ichida yig'ilardi
+flush_interval -1

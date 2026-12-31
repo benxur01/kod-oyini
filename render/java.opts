@@ -1,0 +1,8 @@
+-Xms128m
+-Xmx224m
+-XX:+UseSerialGC
+-XX:TieredStopAtLevel=1
+-XX:ReservedCodeCacheSize=96m
+-XX:SweeperThreshold=50
+-Xss512k
+-XX:+ExitOnOutOfMemoryError

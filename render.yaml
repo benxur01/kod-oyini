@@ -1,0 +1,46 @@
+# Render'ning bepul serverida vaqtincha sinash uchun (Blueprint). Qo'llanma: docs/render.md, haqiqiy server: docs/server.md
+# Hammasi "free": karta so'ralmaydi. Sirlar bu yerda yozilmaydi, ularni Render o'zi yaratadi va o'zi ulaydi.
+services:
+  - type: web
+    name: kod-oyini
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./render/Dockerfile
+    dockerContext: .
+    # Yangilash faqat qo'lda: push dars o'rtasida saytni qayta yoqib yubormasin
+    autoDeployTrigger: "off"
+    # Javobni Caddy beradi, nega backend emas: render/render.caddy
+    healthCheckPath: /tirik
+    envVars:
+      - key: DB_HOST
+        fromDatabase: { name: kod-oyini-baza, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: kod-oyini-baza, property: port }
+      - key: POSTGRES_DB
+        fromDatabase: { name: kod-oyini-baza, property: database }
+      - key: POSTGRES_USER
+        fromDatabase: { name: kod-oyini-baza, property: user }
+      - key: POSTGRES_PASSWORD
+        fromDatabase: { name: kod-oyini-baza, property: password }
+      - key: SPRING_DATA_REDIS_URL
+        fromService: { type: keyvalue, name: kod-oyini-redis, property: connectionString }
+      - key: JWT_SECRET
+        generateValue: true
+
+  - type: keyvalue
+    name: kod-oyini-redis
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: noeviction
+    # Bo'sh ro'yxat: tashqaridan ulanib bo'lmaydi, faqat shu hisobdagi xizmatlar
+    ipAllowList: []
+
+databases:
+  - name: kod-oyini-baza
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "18"
+    databaseName: kodoyini
+    user: kodoyini
+    ipAllowList: []

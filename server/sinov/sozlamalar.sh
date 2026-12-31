@@ -37,5 +37,5 @@ done
 docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 echo "joyida: .github/workflows"
 docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:stable@sha256:c9a9cafadb136460fb5a362f6d111427486be1762adb3493d80a56a53c1cc00f \
-  server/zaxira/zaxira.sh server/sinov/sozlamalar.sh server/sinov/zaifliklar.sh
+  server/zaxira/zaxira.sh server/sinov/sozlamalar.sh server/sinov/zaifliklar.sh render/yoq.sh render/mashq.sh
 echo "joyida: skriptlar"

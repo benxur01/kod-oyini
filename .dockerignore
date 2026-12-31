@@ -1,0 +1,13 @@
+# Faqat render/Dockerfile ildizdan yig'iladi. Boshqa image'larning o'z papkasi va o'z .dockerignore si bor.
+*
+!backend
+backend/target
+backend/tools/*
+!backend/tools/sinov.py
+!frontend
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+frontend/e2e/natija
+!render

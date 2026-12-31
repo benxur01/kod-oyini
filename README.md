@@ -11,6 +11,7 @@ Holat: ishlab chiqilmoqda, hali haqiqiy darsda sinalmagan.
 | `judge/` | O'quvchi kodini konteynerda ishlatadigan xizmat |
 | `dizayn/` | Tasdiqlangan dizayn (HTML) |
 | `server/` | Haqiqiy server uchun: zaxira nusxa, kuzatuv va ularning sinovlari |
+| `render/`, `render.yaml` | Render'ning bepul serverida vaqtincha sinash |
 | `docs/` | API tuzilishi, judge, serverga qo'yish |
 
 ## Lokal ishga tushirish
@@ -28,6 +29,8 @@ Haqiqiy tekshiruvchini ulash: `judge/README.md`. Testlar: `backend/README.md`, `
 ## Haqiqiy serverga qo'yish
 
 HTTPS, har kunlik zaxira nusxa, Telegram'ga xabar beradigan kuzatuv, yangilash va orqaga qaytarish: [`docs/server.md`](docs/server.md). Hammasini o'z kompyuteringizda sinash: `python3 server/sinov/test_server.py`.
+
+Serversiz, bepul va vaqtincha (kod tekshiruvchisiz) sinab ko'rish: [`docs/render.md`](docs/render.md).
 
 **Diqqat:** tayyor 50 topshiriqning yechimlari va yashirin testlari ham shu repoda ochiq turibdi. Baho uchun o'zingiz tuzgan savollardan foydalaning.
 
