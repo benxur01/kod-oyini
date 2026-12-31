@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { expect, Student, test, type Classroom, type Teacher } from './play.ts';
+import { expect, loseEditor, Student, test, type Classroom, type Teacher } from './play.ts';
 
 const BACKEND_LOG = process.env.E2E_BACKEND_LOG
   ?? fileURLToPath(new URL('../node_modules/.cache/kodoyini-e2e/backend.log', import.meta.url));
@@ -68,6 +68,33 @@ test("savol paytida internet uziladi: kod saqlanadi, javob qaytganda ketadi", as
   // Hodisalar yana jonli keladi
   await jasur.skip();
   await expect(sevara.heading("To'g'ri!")).toBeVisible({ timeout: 3_000 });
+});
+
+test("kod muharriri yuklanmay qolsa o'quvchi oddiy maydonda yozadi va yuboradi", async ({ room }) => {
+  room.expected.push(/ERR_INTERNET_DISCONNECTED/, /WebSocket/);
+  const teacher = await room.teacher();
+  await teacher.createQuiz('Sinov', ['Birinchi klass', 'Hisoblagich']);
+  await teacher.startGame('Sinov');
+  const page = await room.open({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const lost = await loseEditor(page);
+  const sevara = new Student(page, 'Sevara');
+  await sevara.join(teacher.pin);
+  await teacher.begin();
+  const { solution } = teacher.tasks[0]!;
+  await sevara.editor.fill(solution);
+  expect(lost).not.toEqual([]);
+  await expect(page.locator('.editor__plain')).toBeVisible();
+  await page.reload();
+  await expect(sevara.editor).toHaveValue(solution);
+  await expect(sevara.lint).toContainText("Namuna testdan o'tdi", { timeout: 60_000 });
+
+  await page.context().setOffline(true);
+  await expect(page.getByText('Internet uzildi. Kodingiz saqlangan')).toBeVisible();
+  await sevara.editor.fill(`${solution}\n`);
+  await sevara.press('Javobni yuborish');
+  await expect(page.getByText("Javobingiz saqlandi. Internet qaytganda o'zi yuboriladi.")).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(sevara.heading("To'g'ri!")).toBeVisible();
 });
 
 test("uzilgan paytda savol almashsa, qaytganda yangi savol ochiladi", async ({ room }) => {
@@ -303,8 +330,28 @@ test("parolni tiklash va ikki oynada bir vaqtda yangilash", async ({ room }) => 
     await expect(page.getByRole('heading', { name: "O'yinlarim" })).toBeVisible();
     await expect(second.getByRole('heading', { name: "O'yinlarim" })).toBeVisible();
   }
-  // Yangilash tugamasdan yana yangilash
-  for (let i = 0; i < 5; i++) await page.reload({ waitUntil: 'commit' });
+  // Yangilash tugamasdan yana yangilash: token yuborilgan zahoti, javobi kelmasdan, sahifa besh marta qayta ochiladi.
+  // Buni sahifaning o'zi qiladi: page.reload() oldingi o'tish paytiga to'g'ri kelsa, Chromium uni rad etadi.
+  await page.addInitScript(() => {
+    const left = Number(sessionStorage.getItem('sinov:yangilash'));
+    if (!left) return;
+    const send = window.fetch;
+    window.fetch = (url, options) => {
+      const response = send(url, options);
+      if (String(url).endsWith('/api/auth/refresh')) {
+        sessionStorage.setItem('sinov:yangilash', String(left - 1));
+        location.reload();
+      }
+      return response;
+    };
+  });
+  let refreshes = 0;
+  page.on('request', request => { if (request.url().endsWith('/api/auth/refresh')) refreshes++; });
+  await page.evaluate(() => {
+    sessionStorage.setItem('sinov:yangilash', '5');
+    setTimeout(() => location.reload());
+  });
+  await expect.poll(() => refreshes).toBe(6);
   await expect(page.getByRole('heading', { name: "O'yinlarim" })).toBeVisible();
 });
 

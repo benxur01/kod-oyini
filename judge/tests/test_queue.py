@@ -206,6 +206,8 @@ class QueueTest(unittest.TestCase):
         expired = self.client.submit(GOOD, TESTS, ttl_ms=1_000, stream="judge:checks")
         self.eventually(lambda: self.job_is_taken("judge:checks"))
         first.kill()
+        # Yangi yozuvni worker darhol oladi: muddat tugamay yonsa, uni haqli ravishda tekshiradi.
+        self.eventually(lambda: not self.redis.client.exists(f"judge:job:{expired}"))
         self.worker("ikkinchi")
         self.assertEqual(self.client.wait(job)["passed"], 3)
         self.eventually(lambda: self.redis.client.xlen("judge:checks") == 0)

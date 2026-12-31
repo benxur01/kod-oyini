@@ -62,6 +62,16 @@ export const test = base.extend<{ room: Classroom }>({
   },
 });
 
+/** Kod muharririning alohida bo'laklari kelmaydi: internet aynan ular yuklanayotganda uzilgandek. */
+export async function loseEditor(page: Page): Promise<string[]> {
+  const lost: string[] = [];
+  await page.route(/\/assets\/\w*Editor-/, route => {
+    lost.push(route.request().url());
+    return route.abort('internetdisconnected');
+  });
+  return lost;
+}
+
 export class Teacher {
   readonly email = `sinov-${crypto.randomUUID()}@maktab.example`;
   readonly password = crypto.randomUUID();

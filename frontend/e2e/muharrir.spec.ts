@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { Report } from '../src/api/types.ts';
-import { expect, QuizEditorPage, Student, test } from './play.ts';
+import { expect, loseEditor, QuizEditorPage, Student, test } from './play.ts';
 
 /** `npm run e2e -- --real-judge`: javoblarni haqiqiy tekshiruvchi baholaydi, yechim matni bilan solishtirilmaydi. */
 const REAL = process.env.E2E_REAL_JUDGE === '1';
@@ -222,6 +222,34 @@ test("internet uzilsa ham, sahifa yangilansa ham yozilgani yo'qolmaydi", async (
   await page.getByRole('dialog', { name: 'Saqlanmagan savollar bor' }).getByRole('button', { name: "O'chirib chiqish" }).click();
   await expect(page.getByRole('heading', { name: 'Xush kelibsiz' })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
+test("kod muharriri yuklanmay qolsa sahifa yopilmaydi: oddiy maydonda yoziladi va saqlanadi", async ({ room }) => {
+  room.expected.push(/ERR_INTERNET_DISCONNECTED/);
+  const teacher = await room.teacher();
+  await teacher.createQuiz('Sinov', ['Birinchi klass']);
+  const { page } = teacher;
+  const lost = await loseEditor(page);
+  const editor = await teacher.openEditor('Sinov');
+  const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+  await field("Boshlang'ich kod").fill('class Car:\n    pass  # boshlang\'ich');
+  expect(lost).not.toEqual([]);
+  await expect(page.locator('.editor__plain')).toHaveCount(3);
+  await editor.saved();
+
+  await page.context().setOffline(true);
+  await field('Yechim').fill('class Car:\n    tezlik = 0');
+  await page.getByLabel('Savol nomi').fill('Uzilganda yozilgan');
+  await expect(editor.saveState).toHaveText('Internet kelganda saqlanadi');
+  await page.context().setOffline(false);
+  await editor.saved();
+  // Internet qaytgani yozilganini ham, kursorni ham o'zgartirmaydi
+  await expect(page.getByLabel('Savol nomi')).toBeFocused();
+  await expect(field('Yechim')).toHaveValue('class Car:\n    tezlik = 0');
+  await teacher.loadTasks('Sinov');
+  expect(teacher.tasks[0]).toMatchObject({
+    title: 'Uzilganda yozilgan', starterCode: 'class Car:\n    pass  # boshlang\'ich', solution: 'class Car:\n    tezlik = 0',
+  });
 });
 
 test("chegaradan oshgan matn maydonida ko'rinadi, darhol chiqilsa ham oxirgi tahrir saqlanadi", async ({ room }) => {

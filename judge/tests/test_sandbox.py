@@ -280,7 +280,9 @@ class SandboxTest(unittest.TestCase):
 
     def test_sabotaging_the_runner_never_helps(self):
         # Yadro bir xil foydalanuvchiga prlimit'ni taqiqlamaydi. Natija: "tekshirib bo'lmadi" emas, xato javob.
-        self.attack("import resource\nresource.prlimit(1, resource.RLIMIT_NOFILE, (0, 0))\n" + GOOD, 0, {"setup": 2})
+        # Kod to'g'ri natijani chiqarib kutadi: tez tugasa, runner cheklovni sezmay birinchi testni haqli "ok" deb ulguradi.
+        self.attack("import resource, time\nresource.prlimit(1, resource.RLIMIT_NOFILE, (0, 0))\n"
+                    "print(1, flush=True)\ntime.sleep(60)", 0, {"setup": 2})
         # Yadro bu cheklovni runner aynan taktda ishlab turgan bo'lsagina qo'llaydi: odatda runner o'ladi, ba'zan ulgurmay
         # qoladi va cheklov undan keyingi testga o'tadi. Ikkalasida ham 0 ball va hech qachon "tekshirib bo'lmadi" emas.
         before = self.worker.containers()
@@ -365,8 +367,9 @@ class SandboxTest(unittest.TestCase):
         self.assertEqual(self.check(forged), [("ERROR", "SIRLI xato")] * 2)
         # Runner'ni buzgan kod ham tushunarli natija beradi, worker esa tirik qoladi.
         self.assertIn(self.check(KILL_RUNNER, TESTS, 20), ([("ERROR", "")] * 2, [("TIMEOUT", ""), ("ERROR", "")]))
-        self.assertEqual(self.check("import resource\nresource.prlimit(1, resource.RLIMIT_NOFILE, (0, 0))\n" + GOOD),
-                         [("NOT_RUN", "")] * 2)
+        # Chiqish runner'ni uyg'otadi, keyingi poll() xato beradi. Kod undan oldin tugasa, birinchi test haqli "OK" bo'ladi.
+        self.assertEqual(self.check("import resource, time\nresource.prlimit(1, resource.RLIMIT_NOFILE, (0, 0))\n"
+                                    "print(1, flush=True)\ntime.sleep(60)"), [("NOT_RUN", "")] * 2)
 
     # ---- g'alati kirish
 
