@@ -10,6 +10,7 @@ import { play } from '../lib/sound';
 import { Button } from '../ui/controls';
 import { EmptyState, Logo } from '../ui/display';
 import { OnlineContext } from '../ui/surface';
+import { useDoubleClickGuard } from '../ui/useDoubleClickGuard';
 import { teacherApi, type HostAction } from './api';
 import { Lobby } from './Lobby';
 import { PlayersDialog } from './PlayersDialog';
@@ -23,9 +24,15 @@ import { Stage } from './Stage';
 const TOKEN_AGE = 10 * 60_000;
 const RECHECK = 10_000;
 
-/** Boshqaruv tugmalari: bir vaqtda bittasi ishlaydi, xato shu bosqich ekranida ko'rinadi. */
+/**
+ * Boshqaruv tugmalari. Bosish jim yo'qolmasin: kutayotgan amalning tugmasi buni ko'rsatib turadi, qolganlari esa ishlayveradi.
+ * Xato shu bosqich ekranida ko'rinadi.
+ */
 export interface Controls {
-  busy: string | null;
+  /** Shu bosqichda yuborilgan buyruq. Bosqich almashguncha boshqasi yuborilmaydi, yangi bosqich esa javobini kutmaydi. */
+  moving: HostAction | null;
+  /** Bajarilayotgan boshqa amallar: bir-birini ham, buyruqlarni ham to'xtatmaydi */
+  busy: readonly string[];
   failure: string;
   /** O'tdimi, shuni qaytaradi */
   send(action: HostAction): Promise<boolean>;
@@ -52,6 +59,7 @@ export function GamePage({ gameId }: { gameId: string }) {
     headers: async () => ({ Authorization: `Bearer ${await session.freshToken(TOKEN_AGE)}` }),
   }));
   const controls = useControls(client, state);
+  useDoubleClickGuard(`${state?.status}:${state?.index}`);
   useSounds(state);
   useHiddenText(client, state);
   const leave = () => void navigate('/oqituvchi');
@@ -104,34 +112,50 @@ function CurrentStage(props: StageProps) {
   }
 }
 
+interface Pending {
+  /** Bosqich buyrug'ida bosqichning o'zi, boshqa amalda nomi. Bitta kalitda bir vaqtda bitta ish. */
+  key: string;
+  action: HostAction | null;
+}
+
 function useControls(client: GameClient, state: GameState | null): Controls {
-  const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState<readonly Pending[]>([]);
   const [failure, setFailure] = useState({ at: '', text: '' });
-  const pending = useRef(false);
+  const latest = useRef(pending);
   const at = `${state?.status}:${state?.index}`;
 
-  const run = async (name: string, work: () => Promise<unknown>) => {
-    if (pending.current) return false;
-    pending.current = true;
-    setBusy(name);
+  const start = async (item: Pending, work: () => Promise<unknown>) => {
+    if (latest.current.some(({ key }) => key === item.key)) return false;
+    const update = (list: readonly Pending[]) => {
+      latest.current = list;
+      setPending(list);
+    };
+    const finish = () => update(latest.current.filter(other => other !== item));
+    update([...latest.current, item]);
     setFailure({ at, text: '' });
-    let done = true;
     try {
       await work();
     } catch (error) {
-      done = false;
-      // Holat boshqa oynada yoki soat bo'yicha almashib bo'lgan: yangisi quyida olinadi, xato ko'rsatilmaydi.
-      if (!hasCode(error, 'WRONG_PHASE', 'GAME_OVER')) setFailure({ at, text: messageOf(error) });
+      const refreshed = client.refresh();
+      // Holat boshqa oynada yoki soat bo'yicha almashib bo'lgan: yangisi kelguncha tugma kutadi, xato ko'rsatilmaydi.
+      if (hasCode(error, 'WRONG_PHASE', 'GAME_OVER')) void refreshed.then(finish);
+      else {
+        setFailure({ at, text: messageOf(error) });
+        finish();
+      }
+      return false;
     }
-    await client.refresh();
-    pending.current = false;
-    setBusy(null);
-    return done;
+    // Natija ekranga hodisada chiqadi. U yo'qolgan bo'lsa shu so'rovda keladi, ungacha tugma eski holatdan qayta bosilmasin.
+    void client.refresh().then(finish);
+    return true;
   };
 
   return {
-    busy, run, failure: failure.at === at ? failure.text : '',
-    send: async action => state !== null && run(action, () =>
+    moving: pending.find(({ key }) => key === at)?.action ?? null,
+    busy: pending.filter(({ action }) => action === null).map(({ key }) => key),
+    failure: failure.at === at ? failure.text : '',
+    run: (name, work) => start({ key: name, action: null }, work),
+    send: async action => state !== null && start({ key: at, action }, () =>
       teacherApi.command(state.gameId, action, { expectedStatus: state.status, expectedIndex: state.index })),
   };
 }

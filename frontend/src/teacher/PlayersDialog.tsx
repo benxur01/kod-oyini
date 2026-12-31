@@ -28,7 +28,8 @@ export function PlayersDialog({ state, controls, onClose }: { state: GameState; 
   };
   const remove = async (gone: HostPlayer[]) => {
     setAsking(null);
-    if (await run('kick', () => teacherApi.kickAll(gameId, gone.map(player => player.id)))) setChosen(new Set());
+    const ids = gone.map(player => player.id);
+    if (await run(`kick:${ids.join()}`, () => teacherApi.kickAll(gameId, ids))) setChosen(new Set());
   };
 
   if (asking) {
@@ -70,7 +71,7 @@ export function PlayersDialog({ state, controls, onClose }: { state: GameState; 
         {failure ? <Notice tone="bad">{failure}</Notice>
           : <p className="small strong" role="status">{locked ? "Xona qulflangan: yangi o'quvchi kira olmaydi." : "Xona ochiq: PIN bilan hali ham kirish mumkin."}</p>}
         <div className="modal__acts">
-          <Button kind="danger" network busy={busy === 'kick'} disabled={!selected.length} onClick={() => setAsking(selected)}>
+          <Button kind="danger" network busy={busy.some(name => name.startsWith('kick:'))} disabled={!selected.length} onClick={() => setAsking(selected)}>
             {selected.length ? `Chiqarish (${selected.length})` : 'Chiqarish'}
           </Button>
           <LockButton state={state} controls={controls} />
@@ -83,7 +84,7 @@ export function PlayersDialog({ state, controls, onClose }: { state: GameState; 
 
 export function LockButton({ state: { gameId, locked }, controls: { busy, run } }: { state: GameState; controls: Controls }) {
   return (
-    <Button icon={locked ? 'unlock' : 'lock'} network busy={busy === 'lock'} aria-pressed={locked}
+    <Button icon={locked ? 'unlock' : 'lock'} network busy={busy.includes('lock')} aria-pressed={locked}
       onClick={() => void run('lock', () => teacherApi.lock(gameId, !locked))}>
       {locked ? 'Qulfni ochish' : 'Xonani qulflash'}
     </Button>

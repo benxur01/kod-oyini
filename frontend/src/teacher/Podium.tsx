@@ -5,6 +5,7 @@ import { number } from '../lib/format';
 import { safeStorage } from '../lib/storage';
 import { Button } from '../ui/controls';
 import { Confetti, EmptyState, points, Sticker } from '../ui/display';
+import { useDoubleClickGuard } from '../ui/useDoubleClickGuard';
 import { AfterGame, type Next } from './AfterGame';
 import type { StageProps } from './GamePage';
 import { useOpenRoom } from './rooms';
@@ -24,6 +25,8 @@ export function Podium({ client, state, controls, onLeave, onReport }: StageProp
   const first = PLACES + 1 - top.length;
   const [opened, setOpened] = useState(() => Number(steps.getItem(key)));
   const step = finished ? PLACES : Math.max(first, opened);
+  // O'rinlar bitta bosqichda ochiladi, oxirgisidan keyin shu joyga "O'yinni yakunlash" chiqadi
+  useDoubleClickGuard(step);
   const open = () => {
     steps.setItem(key, String(step + 1));
     setOpened(step + 1);
@@ -45,22 +48,22 @@ export function Podium({ client, state, controls, onLeave, onReport }: StageProp
 
   // Har qaysi yo'l bilan ketilsa ham o'yin yakunlanadi: aks holda u "davom etayotgan" bo'lib osilib qolardi.
   const room = useOpenRoom();
+  /** Tanlangan yo'l: ketguncha tugmasi kutib turadi, o'tmasa qayta bosiladi */
   const [next, setNext] = useState<Next | null>(null);
   const go = async (then: Next) => {
     setNext(then);
-    if (!finished && !await controls.send('end')) return;
-    if (then === 'report') onReport();
+    if (!finished && !await controls.send('end')) setNext(null);
+    else if (then === 'report') onReport();
     else if (then !== 'again') onLeave();
-    else if (quizId !== null) room.mutate({ quizId, ...(settings && { settings }) });
+    else if (quizId !== null) room.mutate({ quizId, ...(settings && { settings }) }, { onError: () => setNext(null) });
   };
-  const busy = controls.busy === 'end' || room.isPending ? next : null;
   const played = state.status === 'PODIUM' || podium !== null;
   const failure = controls.failure || (room.isError ? messageOf(room.error) : '');
   const close = (
-    <Button kind={played ? 'secondary' : 'primary'} network={!finished} busy={busy === 'leave'} disabled={busy !== null && busy !== 'leave'}
+    <Button kind={played ? 'secondary' : 'primary'} network={!finished} busy={next === 'leave'} disabled={next !== null && next !== 'leave'}
       onClick={() => void go('leave')}>{finished ? "O'yinlarim" : "O'yinni yakunlash"}</Button>
   );
-  const after = <AfterGame gameId={state.gameId} busy={busy} again={quizId !== null} onNext={then => void go(then)} />;
+  const after = <AfterGame gameId={state.gameId} busy={next} again={quizId !== null} onNext={then => void go(then)} />;
   const title = (text: string) => <><h1 className="h1 podium-title" aria-live="polite">{text}</h1><Sticker className="tilt-r sticker--xl">{state.quizTitle}</Sticker></>;
 
   if (!podium) {

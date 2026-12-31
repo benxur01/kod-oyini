@@ -24,7 +24,7 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
   const [scanning, setScanning] = useState(false);
   const players = state.host?.players ?? [];
   const { locked, gameId, pin, hasCode } = state;
-  const { busy, failure, run, send } = controls;
+  const { moving, busy, failure, run, send } = controls;
   const many = players.length > MANY;
   const judgeWorking = state.host?.judgeWorking ?? true;
   // O'qituvchi saytni localhost dan ochgan bo'lishi mumkin: telefonlarga kerakli manzilni server biladi.
@@ -35,7 +35,7 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
 
   const kick = async (player: HostPlayer) => {
     setKicking(null);
-    await run('kick', () => teacherApi.kick(gameId, player.id));
+    await run(kickOf(player), () => teacherApi.kick(gameId, player.id));
   };
   const cancel = async () => {
     setCancelling(false);
@@ -47,12 +47,12 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
       <Stage background="lime" className={`lobby ${many ? 'lobby--kop' : ''}`} failure={failure}
         head={<p className="h2">Telefonda oching: <span className="lobby__url">{site}</span></p>}
         actions={<>
-          <Button kind="link" onClick={() => setCancelling(true)}>Bekor qilish</Button>
+          <Button kind="link" busy={moving === 'end'} waiting={moving !== null} onClick={() => setCancelling(true)}>Bekor qilish</Button>
           <FullscreenButton />
           <SoundButton />
           <Button icon="gear" compact onClick={() => setSetting(true)}>Xona sozlamalari</Button>
           <LockButton state={state} controls={controls} />
-          <Button kind="primary" iconEnd="right" network busy={busy === 'start'} disabled={!players.length}
+          <Button kind="primary" iconEnd="right" network busy={moving === 'start'} waiting={moving !== null} disabled={!players.length}
             onClick={() => judgeWorking ? void send('start') : setWarning(true)}>O'yinni boshlash</Button>
         </>}>
         <div className="lobby__top"><div className="lobby__pin"><PinDisplay pin={pin} /></div><QrCard text={link} onOpen={() => setScanning(true)} /></div>
@@ -68,7 +68,7 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
         </div>
         {players.length ? (
           <div className={`chips ${many ? 'chips--many' : ''}`}>
-            {players.map(player => <PlayerChip key={player.id} player={player} ready={player.ready || !hasCode} onKick={() => setKicking(player)} />)}
+            {players.map(player => <PlayerChip key={player.id} player={player} ready={player.ready || !hasCode} leaving={busy.includes(kickOf(player))} onKick={() => setKicking(player)} />)}
           </div>
         ) : <p className="lead">PIN kodni kiriting yoki QR kodni skaner qiling. Ismlar shu yerda chiqadi.</p>}
       </Stage>
@@ -105,10 +105,13 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
   );
 }
 
-function PlayerChip({ player, ready, onKick }: { player: HostPlayer; ready: boolean; onKick(): void }) {
+/** Har o'quvchi alohida chiqariladi: bittasi kutayotganda boshqasini ham chiqarsa bo'ladi. */
+const kickOf = (player: HostPlayer) => `kick:${player.id}`;
+
+function PlayerChip({ player, ready, leaving, onKick }: { player: HostPlayer; ready: boolean; /** Chiqarilmoqda */ leaving: boolean; onKick(): void }) {
   const online = useOnline();
   return (
-    <button type="button" className={`chip ${ready ? '' : 'chip--wait'}`} disabled={!online} onClick={onKick}
+    <button type="button" className={`chip ${ready ? '' : 'chip--wait'}`} disabled={!online} aria-disabled={leaving || undefined} onClick={leaving ? undefined : onKick}
       aria-label={`${player.nickname}, ${ready ? 'tayyor' : 'Python yuklanmoqda'}. Chiqarish`}>
       {!ready && <span className="chip__state"><Spinner /></span>}<span>{player.nickname}</span><Icon name="x" className="icon--kick" />
     </button>

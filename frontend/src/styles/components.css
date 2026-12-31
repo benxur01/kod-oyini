@@ -41,7 +41,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:active:not(:disabled, [aria-disabled='true']), .btn.is-active { transform: translate(var(--drop), var(--drop)) !important; box-shadow: 0 0 0 var(--ink); }
 .btn:focus-visible, .btn.is-focus { outline: none; box-shadow: 0 0 0 4px var(--white), 0 0 0 8px var(--ink); }
 .btn:disabled { --bg: #E3E6EA; --fg: #5D636C; border-color: #7A808A; box-shadow: none; cursor: not-allowed; }
-.btn[aria-disabled='true'] { cursor: wait; }
+:is(.btn, .link, .chip, .kalit)[aria-disabled='true'] { cursor: wait; }
+/* Boshqa amalni kutayotgani cho'zilgandagina so'nadi: odatdagi tez javobda ekran lipillamaydi */
+:is(.btn, .link, .chip, .kalit)[aria-disabled='true']:not([aria-busy='true']) { opacity: .5; transition: opacity 0s .2s; }
 .btn[aria-pressed='true'] { --bg: var(--yellow); }
 .btn--icon { width: var(--control); padding: 0; }
 .link { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 44px; padding: 0 .25em; border: 0; border-radius: 6px; background: none; color: var(--ink); font-weight: 700; font-size: var(--fs-m); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .25em; cursor: pointer; }

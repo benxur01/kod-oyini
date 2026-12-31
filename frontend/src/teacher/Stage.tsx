@@ -53,7 +53,7 @@ function AutoplayButton({ state: { gameId, host }, controls: { busy, run } }: { 
   if (!host) return null;
   const { settings } = host;
   return (
-    <Button icon="forward" compact network busy={busy === 'autoplay'} aria-pressed={settings.autoplay}
+    <Button icon="forward" compact network busy={busy.includes('autoplay')} aria-pressed={settings.autoplay}
       onClick={() => void run('autoplay', () => changeSettings(gameId, { ...settings, autoplay: !settings.autoplay }))}>
       {settings.autoplay ? "Avtomatik davom etishni o'chirish" : 'Avtomatik davom etishni yoqish'}
     </Button>
@@ -65,7 +65,7 @@ export function NextButton({ client, state, controls, children }: { client: Game
   const nextAt = state.host?.nextAt ?? null;
   const now = useServerNow(client, nextAt !== null);
   return (
-    <Button kind="primary" iconEnd="right" network busy={controls.busy === 'next'} onClick={() => void controls.send('next')}>
+    <Button kind="primary" iconEnd="right" network busy={controls.moving === 'next'} waiting={controls.moving !== null} onClick={() => void controls.send('next')}>
       {children}{nextAt !== null && <span className="ozi" aria-hidden="true">{Math.max(0, Math.ceil((nextAt - now) / 1000))}</span>}
     </Button>
   );

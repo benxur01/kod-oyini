@@ -20,13 +20,15 @@ export function SettingsPanel({ state: { gameId, host }, controls: { busy, failu
   const online = useOnline();
   if (!host) return null;
   const { settings } = host;
+  // Hammasi birga yuboriladi: oldingisi ekranga chiqmaguncha keyingisi uni eskisiga qaytarib qo'yardi
+  const saving = busy.includes('settings');
   return (
     <Modal title="Xona sozlamalari" className="modal--ong" dismissable onClose={onClose}>
-      <div className="sozlama" aria-busy={busy === 'settings'}>
+      <div className="sozlama" aria-busy={saving}>
         {OPTIONS.map(({ name, title, text }) => (
           <label key={name} className="sozlama__band">
             <span><b>{title}</b><span className="sozlama__matn" id={`sozlama-${name}`}>{text}</span></span>
-            <input type="checkbox" role="switch" className="kalit" checked={settings[name]} aria-checked={settings[name]} disabled={!online} aria-label={title} aria-describedby={`sozlama-${name}`}
+            <input type="checkbox" role="switch" className="kalit" checked={settings[name]} aria-checked={settings[name]} disabled={!online} aria-disabled={saving || undefined} aria-label={title} aria-describedby={`sozlama-${name}`}
               onChange={event => void run('settings', () => changeSettings(gameId, { ...settings, [name]: event.target.checked }))} />
           </label>
         ))}

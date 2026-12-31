@@ -9,6 +9,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   iconEnd?: IconName;
   /** Ish ketmoqda: aylanma belgi, bosish ta'sir qilmaydi, lekin fokus joyida qoladi. */
   busy?: boolean;
+  /** Yonidagi amal tugashini kutmoqda: bosish ta'sir qilmaydi, fokus joyida. Cho'zilsagina so'nadi, tez javobda lipillamaydi. */
+  waiting?: boolean;
   /** Internet kerak: uzilganda o'chadi. */
   network?: boolean;
   big?: boolean;
@@ -17,7 +19,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   compact?: boolean;
 }
 
-export function Button({ children, kind = 'secondary', icon, iconEnd, busy = false, network = false, big = false,
+export function Button({ children, kind = 'secondary', icon, iconEnd, busy = false, waiting = false, network = false, big = false,
   block = false, compact = false, className = '', type = 'button', disabled = false, onClick, ...rest }: ButtonProps) {
   const online = useOnline();
   const look = kind === 'link' ? 'link'
@@ -28,11 +30,11 @@ export function Button({ children, kind = 'secondary', icon, iconEnd, busy = fal
       type={type}
       className={`${look} ${className}`}
       disabled={disabled || (network && !online)}
-      aria-disabled={busy || undefined}
+      aria-disabled={busy || waiting || undefined}
       aria-busy={busy || undefined}
       title={compact && typeof children === 'string' ? children : undefined}
       onClick={event => {
-        if (busy) event.preventDefault();
+        if (busy || waiting) event.preventDefault();
         else onClick?.(event);
       }}
     >

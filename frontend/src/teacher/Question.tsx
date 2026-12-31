@@ -55,7 +55,7 @@ export function QuestionStage({ client, state, controls, onPlayers }: StageProps
   const head = <QuestionHead state={state} />;
   const actions = (
     <StageActions state={state} controls={controls} onPlayers={onPlayers}>
-      <Button kind="primary" iconEnd="right" network busy={controls.busy === 'stop'} disabled={grading || !task} onClick={() => void controls.send('stop')}>Savolni tugatish</Button>
+      <Button kind="primary" iconEnd="right" network busy={controls.moving === 'stop'} disabled={grading || !task} onClick={() => void controls.send('stop')}>Savolni tugatish</Button>
     </StageActions>
   );
   if (!task || !host) {

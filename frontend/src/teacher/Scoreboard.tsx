@@ -12,7 +12,7 @@ export function ScoreboardStage({ client, state, controls, onPlayers }: StagePro
   const [ending, setEnding] = useState(false);
   const scoreboard = state.host?.scoreboard ?? null;
   const last = state.index + 1 >= state.total;
-  const { busy, failure, send } = controls;
+  const { moving, failure, send } = controls;
   const streak = scoreboard?.streaks[0];
 
   return (
@@ -22,7 +22,7 @@ export function ScoreboardStage({ client, state, controls, onPlayers }: StagePro
         actions={<StageActions state={state} controls={controls} onPlayers={onPlayers}>
           <NextButton client={client} state={state} controls={controls}>{last ? "G'oliblarni ko'rsatish" : 'Keyingi savol'}</NextButton>
         </StageActions>}
-        foot={!last && <Button network busy={busy === 'end'} onClick={() => setEnding(true)}>O'yinni yakunlash</Button>}>
+        foot={!last && <Button network busy={moving === 'end'} waiting={moving !== null} onClick={() => setEnding(true)}>O'yinni yakunlash</Button>}>
         {!scoreboard ? (
           <div className="stack" aria-busy="true"><p className="row strong" role="status"><Spinner />Ballar hisoblanmoqda</p>
             {[1, 2, 3, 4, 5].map(i => <div key={i} className="board__row"><Skeleton width="4rem" height="4rem" /><Skeleton width="45%" height="2.5rem" /><Skeleton width="10rem" height="2.5rem" /><Skeleton width="10rem" height="2.5rem" /></div>)}

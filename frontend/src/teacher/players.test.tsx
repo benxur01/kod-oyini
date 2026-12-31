@@ -27,7 +27,7 @@ const state = (over: Partial<GameState> = {}, host: Partial<NonNullable<GameStat
   ...over,
 });
 const send = vi.fn<Controls['send']>(() => Promise.resolve(true));
-const controls: Controls = { busy: null, failure: '', send, run: async (_, work) => { await work(); return true; } };
+const controls: Controls = { moving: null, busy: [], failure: '', send, run: async (_, work) => { await work(); return true; } };
 
 describe('PlayersDialog', () => {
   const open = (value = state()) => render(<PlayersDialog state={value} controls={controls} onClose={vi.fn<() => void>()} />);
