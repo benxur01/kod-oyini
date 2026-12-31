@@ -23,6 +23,8 @@ xato() { yoz "XATO: $*" >&2; exit 1; }
 holat() { printf '%s\n' "$2" > "$HOLAT/.$1" && chmod 644 "$HOLAT/.$1" && mv "$HOLAT/.$1" "$HOLAT/$1"; }
 sql() { psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
 
+# Faqat o'qiydigan qisqa buyruqlar --no-lock bilan: zaxira ishi (check, prune) omborni daqiqalab band qiladi, o'ldirilgan
+# ishning qulfi esa o'zi yo'qolmaydi. Ular o'zi ham qulf qo'ymaydi, aks holda shu payt ishlayotgan prune yiqilardi
 ombor() {  # ombor mahalliy|tashqi restic buyrug'i...
   local qayer=$1; shift
   if [[ $qayer == mahalliy ]]; then
@@ -35,7 +37,7 @@ ombor() {  # ombor mahalliy|tashqi restic buyrug'i...
 
 ombor_och() {  # yo'q bo'lsa yaratadi (kod 10). Boshqa xato, masalan boshqa parol, jimgina yangi ombor ochmaydi
   local kod=0
-  ombor "$1" cat config > /dev/null 2> "$ISH/ombor-xato" || kod=$?
+  ombor "$1" cat config --no-lock > /dev/null 2> "$ISH/ombor-xato" || kod=$?
   if [[ $kod == 10 ]]; then
     if [[ $1 == mahalliy ]]; then ombor mahalliy init; else ombor tashqi init --from-repo "$MAHALLIY" --copy-chunker-params; fi
   elif [[ $kod != 0 ]]; then
@@ -58,7 +60,7 @@ band_qil() {  # bir vaqtda bitta ish, boshqa konteynerdan ishga tushirilganda ha
 
 oxirgi() {  # so'ralgan yoki eng yangi tekshirilgan nusxa
   local id
-  id=$(ombor "$1" snapshots --json --tag yaxshi | jq -r --arg id "${2:-}" \
+  id=$(ombor "$1" snapshots --no-lock --json --tag yaxshi | jq -r --arg id "${2:-}" \
     '[.[] | select($id == "" or (.id | startswith($id)))] | sort_by(.time) | last | .short_id // ""')
   [[ $id ]] || xato "tekshirilgan nusxa topilmadi${2:+: $2}. Ro'yxat: zaxira royxat"
   echo "$id"
@@ -275,7 +277,7 @@ case $buyruq in
   har-kuni) har_kuni ;;
   hozir) hozir "$@" ;;
   _tashqariga) _tashqariga ;;
-  royxat) ombor "$qayer" snapshots --compact --tag yaxshi ;;
+  royxat) ombor "$qayer" snapshots --no-lock --compact --tag yaxshi ;;
   tekshir) band_qil; id=$(oxirgi "$qayer" "${qolgan[0]:-}"); tiklab_solishtir "$qayer" "$id"
     yoz "Nusxa $id to'liq tiklandi va bazaning o'sha paytdagi holati bilan bir xil ($(qatorlar "$ISH/tiklash/jadvallar.txt") qator)" ;;
   tikla) tikla "$qayer" "$ustidan" "${qolgan[0]:-}" ;;

@@ -243,8 +243,8 @@ def oyin():
 
 # --- Zaxira ---
 
-def zaxira(*buyruq, kod=0, muhit=()):
-    return compose("exec", "-T", *[x for m in muhit for x in ("-e", m)], "zaxira", "zaxira", *buyruq, kod=kod)
+def zaxira(*buyruq, kod=0, muhit=(), **sozlama):
+    return compose("exec", "-T", *[x for m in muhit for x in ("-e", m)], "zaxira", "zaxira", *buyruq, kod=kod, **sozlama)
 
 
 def mazmun():
@@ -305,6 +305,27 @@ def tiklash():
     compose("exec", "-T", "zaxira", "dropdb", eski)
     compose("up", "-d", "--wait", "backend")
     otdi("--ustidan almashtirdi, oldingi baza alohida nomda saqlanib qoldi")
+
+
+def qulf():
+    """Zaxira ishi omborni band qilib turganda ham ro'yxat chiqadi, yarim yo'lda o'ldirilgan ishning qulfi keyingi nusxani to'xtatmaydi."""
+    muhit = ('export RESTIC_PASSWORD="$BACKUP_PASSWORD" RESTIC_CACHE_DIR=/ish/kesh AWS_ACCESS_KEY_ID="$BACKUP_S3_KEY_ID" '
+             'AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET"; ')
+    for qayer, ombor in (((), "/zaxira"), (("--tashqi",), "$BACKUP_REMOTE")):
+        avval = zaxira("royxat", *qayer)
+        assert re.search(r"^[0-9a-f]{8} ", avval, re.M), avval
+        # check va prune dagidek istisnoli qulf: parolni almashtirish yangi parolni hech kim yozmaydigan quvurdan kutib qoladi
+        compose("exec", "-d", "zaxira", "sh", "-c", muhit + "rm -f /ish/quvur; mkfifo /ish/quvur; echo $$ > /ish/band; "
+                f'exec restic -q -r "{ombor}" key passwd --new-password-file /ish/quvur')
+        qulflar = muhit + f'restic -q -r "{ombor}" list locks --no-lock'
+        kut(lambda: compose("exec", "-T", "zaxira", "sh", "-c", qulflar).strip(), "istisnoli qulf")
+        assert "locked exclusively" in compose("exec", "-T", "zaxira", "sh", "-c", muhit + f'restic -q -r "{ombor}" snapshots', kod=11)
+        assert zaxira("royxat", *qayer, timeout=60) == avval
+        compose("exec", "-T", "zaxira", "sh", "-c", "kill -9 $(cat /ish/band); rm /ish/band /ish/quvur")
+        assert compose("exec", "-T", "zaxira", "sh", "-c", qulflar).strip(), "o'ldirilgan ishning qulfi qolishi kerak"
+        chiqish = zaxira("hozir", timeout=240)
+        assert "Tashqi nusxa yangilandi" in chiqish, chiqish
+    otdi("ombor band bo'lganda ham ro'yxat chiqadi, o'ldirilgan ishdan qolgan qulf keyingi nusxaga xalaqit bermaydi")
 
 
 def buzuq_zaxira():
@@ -442,7 +463,7 @@ if args.ochir:
     sys.exit()
 boshlandi = time.time()
 try:
-    qismlar = (yoqish, https, soxta_manzil, oyin, tiklash, buzuq_zaxira, kuzatuv, jurnallar)
+    qismlar = (yoqish, https, soxta_manzil, oyin, tiklash, qulf, buzuq_zaxira, kuzatuv, jurnallar)
     if args.davom:
         saqlangan = dict(q.split("=", 1) for q in (papka / f"{LOYIHA}.env").read_text().splitlines())
         sirlar = {nom: saqlangan[nom] for nom in sirlar}
