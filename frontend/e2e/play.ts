@@ -89,17 +89,27 @@ export class Teacher {
     return await response.json() as T;
   }
 
-  /** Yangi o'yin oynasi orqali, tayyor topshiriqlardan. */
-  async createQuiz(title: string, taskNames: string[]): Promise<void> {
-    const { page } = this;
-    await page.getByRole('button', { name: "Yangi o'yin" }).click();
-    const dialog = page.getByRole('dialog', { name: "Yangi o'yin" });
-    await dialog.getByLabel("O'yin nomi").fill(title);
-    for (const name of taskNames) await dialog.getByRole('checkbox', { name, exact: true }).check();
-    await expect(dialog.getByText(`${taskNames.length} ta savol tanlandi`)).toBeVisible();
-    await dialog.getByRole('button', { name: "O'yin yaratish" }).click();
-    await expect(dialog).toBeHidden();
+  /** Tayyor topshiriqlar va berilgan savollardan o'yin. To'g'ridan-to'g'ri API orqali: muharrirning o'zi muharrir.spec da sinaladi. */
+  async createQuiz(title: string, taskNames: string[], more: object[] = []): Promise<void> {
+    const library = await this.api<{ id: string; title: string }[]>('GET', '/api/library/tasks');
+    const { id } = await this.api<{ id: string }>('POST', '/api/quizzes', { title });
+    const libraryIds = taskNames.map(name => library.find(task => task.title === name)!.id);
+    if (libraryIds.length) await this.api('POST', `/api/quizzes/${id}/tasks/import`, { libraryIds });
+    for (const task of more) await this.api('POST', `/api/quizzes/${id}/tasks`, task);
     await this.loadTasks(title);
+    await this.page.goto('/oqituvchi');
+    await expect(this.page.getByRole('button', { name: `Boshlash: ${title}` })).toBeVisible();
+  }
+
+  /** Uch nuqtali ro'yxatdan bitta amal. */
+  async choose(title: string, action: string): Promise<void> {
+    await this.page.getByRole('button', { name: `Amallar: ${title}`, exact: true }).click();
+    await this.page.getByRole('menuitem', { name: action, exact: true }).click();
+  }
+
+  async signOut(): Promise<void> {
+    await this.page.getByRole('button', { name: /^Hisob:/ }).click();
+    await this.page.getByRole('menuitem', { name: 'Chiqish' }).click();
   }
 
   async loadTasks(title: string): Promise<void> {
@@ -108,20 +118,19 @@ export class Teacher {
     this.tasks = (await this.api<{ tasks: Task[] }>('GET', `/api/quizzes/${quiz.id}`)).tasks;
   }
 
-  /** Bo'sh o'yin yaratilib, muharrir ochiladi. */
-  async createEmptyQuiz(title: string): Promise<QuizEditorPage> {
+  /** "Bo'sh o'yin": nom so'ralmaydi, darhol muharrir va bitta bo'sh test savoli. */
+  async createBlankQuiz(): Promise<QuizEditorPage> {
     const { page } = this;
-    await page.getByRole('button', { name: "Yangi o'yin" }).click();
-    const dialog = page.getByRole('dialog', { name: "Yangi o'yin" });
-    await dialog.getByLabel("O'yin nomi").fill(title);
-    await dialog.getByRole('button', { name: "Bo'sh o'yin yaratish" }).click();
-    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.getByRole('link', { name: 'Yaratish' }).click();
+    await page.getByRole('dialog', { name: "Yangi o'yin" }).getByRole('button', { name: "Bo'sh o'yin" }).click();
+    await expect(page.getByRole('heading', { name: "Nomsiz o'yin" })).toBeVisible();
     return new QuizEditorPage(page);
   }
 
   async openEditor(title: string): Promise<QuizEditorPage> {
-    await this.page.getByRole('button', { name: `Tahrirlash: ${title}` }).click();
-    await expect(this.page.getByRole('heading', { name: title })).toBeVisible();
+    await this.choose(title, 'Tahrirlash');
+    await expect(this.page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(this.page.getByRole('button', { name: 'Yopish' })).toBeVisible();
     return new QuizEditorPage(this.page);
   }
 
@@ -158,7 +167,7 @@ export class QuizEditorPage {
   }
 
   get names() {
-    return this.list.locator('.qitem__name');
+    return this.list.locator('.slide__name');
   }
 
   get saveState() {
@@ -184,9 +193,37 @@ export class QuizEditorPage {
     await this.press('Tayyor');
   }
 
+  /** "Qo'shish" panelidan yangi savol. */
+  async add(type: 'Test' | "To'g'ri yoki noto'g'ri" | 'Kod yozish'): Promise<void> {
+    await this.press("Qo'shish");
+    await this.page.getByRole('dialog', { name: "Savol qo'shish" }).getByRole('button', { name: new RegExp(`^${type}`) }).click();
+  }
+
+  /** Test savolini to'ldiradi, `correct` lar belgilanadi. */
+  async quiz(question: string, answers: string[], correct: number[]): Promise<void> {
+    await this.page.getByLabel('Savol', { exact: true }).fill(question);
+    for (const [i, text] of answers.entries()) await this.page.getByLabel(`${'ABCD'[i]} javobi`, { exact: true }).fill(text);
+    for (const i of correct) await this.mark(i);
+  }
+
+  mark = (index: number) => this.page.getByLabel(`${'ABCD'[index]} javobi to'g'ri`).check();
+
+  async rename(title: string): Promise<void> {
+    await this.press('Sozlamalar');
+    await this.page.getByLabel('Nomi', { exact: true }).fill(title);
+    await this.press('Tayyor');
+    await expect(this.page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  }
+
+  /** Saqlash, keyin "O'yin tayyor" oynasidan jonli o'yin. */
+  async start(): Promise<void> {
+    await this.press('Saqlash');
+    await this.page.getByRole('dialog', { name: "O'yin tayyor" }).getByRole('button', { name: 'Jonli boshlash' }).click();
+  }
+
   saved = () => expect(this.saveState).toHaveText(/^Saqlandi \d\d:\d\d$/);
 
-  open = (name: string) => this.list.getByRole('button', { name: new RegExp(`^\\d+ ?${name}`) }).click();
+  open = (name: string) => this.list.getByRole('button', { name: new RegExp(`^\\d+-savol: ${name}`) }).click();
 }
 
 export class Student {
@@ -245,6 +282,14 @@ export class Student {
   async send(): Promise<void> {
     await this.press('Javobni yuborish');
     await expect(this.page.getByRole('heading', { name: /Javob yuborildi|Kod tekshirilmoqda/ }).or(this.page.locator('.result__word'))).toBeVisible();
+  }
+
+  /** Test savoli: javob tugmasi harfi bilan. */
+  answer = (letter: 'A' | 'B' | 'C' | 'D') => this.page.getByRole('group', { name: 'Javoblar' }).locator(`.answer--${letter.toLowerCase()}`);
+
+  async choose(letter: 'A' | 'B' | 'C' | 'D'): Promise<void> {
+    await this.answer(letter).tap();
+    await expect(this.answer(letter)).toHaveCount(0);
   }
 
   async skip(): Promise<void> {

@@ -37,9 +37,8 @@
 .topbar { background: var(--white); border-bottom: var(--line) solid var(--ink); }
 .topbar__in { max-width: 1280px; margin: 0 auto; padding: var(--s3) var(--s4); display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
 .topbar__user { display: flex; align-items: center; gap: var(--s3); }
-.topbar__name { display: none; }
 .avatar { display: grid; place-items: center; width: 40px; height: 40px; border: 3px solid var(--ink); border-radius: 50%; background: var(--yellow); font-weight: 800; font-size: .875rem; }
-@media (min-width: 768px) { .topbar__name { display: inline; } .topbar__in { padding-inline: var(--s8); } }
+@media (min-width: 768px) { .topbar__in { padding-inline: var(--s8); } }
 .wrap > .link { justify-self: start; }
 .pagehead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s4) var(--s6); }
 .pagehead > div:first-child { min-width: 0; }
@@ -49,37 +48,12 @@
 /* ---------- Kutubxona ---------- */
 .quizgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--s6); }
 .quiz { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.quiz__top { height: 7.5rem; display: grid; place-items: center; border-bottom: var(--line) solid var(--ink); font-size: 1.5rem; }
+.quiz__top { height: 9rem; padding: var(--s3); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; border-bottom: var(--line) solid var(--ink); font-size: 1.25rem; }
 .quiz__top > .skel { border-radius: 0; }
 .quiz__body { padding: var(--s5); display: flex; flex-direction: column; gap: var(--s2); flex: 1; }
 .quiz__name { font-size: 1.25rem; }
-.quiz__acts { margin-top: auto; padding-top: var(--s3); gap: var(--s5); }
+.quiz__acts { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 0 var(--s4) var(--s5) var(--s5); }
 .empty--card { background: var(--white); padding: var(--s6); }
-
-/* ---------- Muharrir ---------- */
-.edbar { background: var(--white); border-bottom: var(--line) solid var(--ink); position: sticky; top: 0; z-index: 10; }
-.edbar__in { max-width: 1280px; margin: 0 auto; padding: var(--s2) var(--s4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); }
-.edbar__name { font-size: 1.25rem; }
-.edbar__save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin-left: auto; }
-.save { display: inline-flex; align-items: center; gap: .5em; font-weight: 700; font-size: var(--fs-s); }
-.save--bad { color: var(--bad-text); }
-.ed { grid-template-columns: minmax(0, 1fr); --fs-code: .9375rem; }
-.qlist { display: grid; gap: var(--s3); align-content: start; }
-.qlist ol { display: grid; gap: var(--s1); }
-.qitem { width: 100%; min-height: 44px; display: flex; align-items: center; gap: var(--s3); padding: 4px 8px; border: 3px solid transparent; border-radius: 12px; background: none; font-weight: 700; font-size: .9375rem; text-align: left; line-height: 1.25; cursor: pointer; }
-.qitem:hover { background: var(--calm); }
-.qitem[aria-current] { background: var(--lime); border-color: var(--ink); }
-.qitem__n { flex: none; min-width: 1.75em; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: .8125rem; }
-.edform { display: grid; gap: var(--s5); align-content: start; grid-template-columns: minmax(0, 1fr); }
-.edside { display: grid; gap: var(--s5); align-content: start; min-width: 0; }
-.hidtests { display: grid; gap: var(--s3); }
-.hidtest { padding: var(--s3) var(--s4); border: 2px solid var(--ink); border-radius: var(--radius-s); background: var(--calm); display: grid; gap: var(--s2); min-width: 0; }
-.hidtest pre { margin: 0; font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
-@media (min-width: 1024px) {
-  .ed { grid-template-columns: 15rem minmax(0, 1fr) 17.5rem; gap: var(--s5); align-items: start; padding-top: var(--s6); }
-  .ed--bosh { grid-template-columns: 15rem minmax(0, 1fr); }
-  .edside, .qlist { position: sticky; top: 5.5rem; }
-}
 
 /* ---------- Proyektor sahnasi ---------- */
 .stage { padding: 0; }
@@ -87,23 +61,23 @@
 .stage__head { padding-top: 2.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
 .stage__main { flex: 1; padding-block: 2rem; display: grid; align-content: center; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
 .stage__foot { padding-bottom: 2.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem 2rem; }
-.stage__cta { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1.5rem 2rem; }
+.stage__title { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; min-width: 0; flex: 1 1 0; }
+.stage__acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1rem 1.5rem; }
 .sticker--xl { font-family: var(--font-display); font-weight: 800; font-size: 1.75rem; }
 .stage { --fs-code: 1.625rem; }
 [data-yuza='proyektor'] .row { gap: 1.25rem; }
 [data-yuza='proyektor'] .offline { font-size: 1.5rem; padding-block: .5rem; }
 
 /* Lobbi */
-.lobby .stage__head { align-items: stretch; flex-wrap: nowrap; gap: 3rem; }
-.lobby__pin { flex: 1; min-width: 0; display: grid; gap: 1.75rem; align-content: space-between; }
-.lobby__pin .h2 { font-size: 2.25rem; }
+.lobby .stage__title .h2 { font-size: 2.25rem; line-height: 1.6; }
+.lobby__top { display: flex; align-items: stretch; gap: 3rem; }
+.lobby__pin { flex: 1; min-width: 0; display: grid; align-content: center; }
 .lobby__url { background: var(--ink); color: var(--lime); padding: .15em .5em .25em; border-radius: .35em; white-space: nowrap; }
 .lobby__pin .ticket { padding: 1.75rem 4rem 2.25rem; text-align: center; }
 .lobby .qr { width: 23rem; flex: none; align-content: center; }
 .lobby .stage__main { align-content: start; gap: 1.75rem; padding-block: 1.75rem; }
-.lobby--kop .stage__head { gap: 2.5rem; }
+.lobby--kop .lobby__top { gap: 2.5rem; }
 .lobby--kop .qr { width: 19.5rem; padding: 1rem; }
-.lobby--kop .lobby__pin { gap: 1.25rem; }
 .lobby--kop .lobby__pin .ticket { padding-block: 1rem 1.25rem; }
 .lobby--kop .pin__code { font-size: min(10rem, 15vw); }
 
@@ -161,6 +135,17 @@
 .winners { overflow: hidden; } /* chiqish animatsiyasi sahifani aylantirib yubormasin */
 .winners .stage__main { align-content: end; padding-bottom: 0; }
 .winners .podium { max-width: 96rem; width: 100%; margin: 0 auto; }
+/* Hamma o'rin ochilgach yonida qisqa yakun va keyingi qadamlar */
+.winners--tugadi .stage__main { grid-template-columns: minmax(0, 1fr) 34rem; gap: 3rem; align-items: end; }
+.winners--tugadi .podium__name { text-align: center; }
+[data-yuza='proyektor'] .winners--tugadi .podium__name { padding-inline: 1rem; }
+[data-yuza='proyektor'] .winners--tugadi .podium__name b { font-size: 1.75rem; line-height: 1.25; overflow-wrap: anywhere; }
+.winners--tugadi .empty { align-self: center; padding-block: 6rem; }
+.yakunlov { align-self: end; margin-bottom: 2rem; padding: 2rem; display: grid; gap: 1.25rem; }
+.yakunlov__son { display: grid; gap: 1rem; }
+.yakunlov__son dt { font-size: var(--fs-s); font-weight: 700; }
+.yakunlov__son dd { font-size: var(--fs-m); font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.yakunlov__son dd.display { font-size: 4rem; line-height: 1.1; }
 .winners .stage__foot { border-top: var(--line) solid var(--ink); background: var(--white); max-width: none; padding: 1.75rem 4rem; }
 .podium-title { padding: .3em .7em .4em; border: var(--line) solid var(--ink); border-radius: var(--radius); background: var(--white); box-shadow: var(--drop) var(--drop) 0 var(--ink); transform: rotate(-1deg); }
 .rest { flex: 1; display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; }
@@ -179,16 +164,18 @@
 @media (max-width: 1023px) {
   .stage__head, .stage__main, .stage__foot, .winners .stage__foot { padding-inline: 1.6rem; }
   .stage__main, .question .stage__main { align-content: start; grid-template-rows: none; }
-  .qgrid, .rgrid, .codes, .rank { grid-template-columns: minmax(0, 1fr); }
-  .lobby .stage__head { flex-wrap: wrap; }
+  .qgrid, .rgrid, .codes, .rank, .winners--tugadi .stage__main { grid-template-columns: minmax(0, 1fr); }
+  .stage__title { flex: 1 1 auto; }
+  .stage__acts { flex: 1 1 auto; justify-content: flex-end; }
+  .lobby__top { flex-wrap: wrap; }
   .lobby__pin { flex-basis: 100%; }
   .lobby__pin .ticket { padding-inline: 2rem; }
   .lobby .qr, .lobby--kop .qr { width: 18rem; margin-inline: auto; }
   [data-yuza='proyektor'] .btn { min-height: 48px; }
   [data-yuza='proyektor'] .btn { font-size: 1.6rem; }
   .codes__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stage__cta { margin-left: 0; flex: 1 1 auto; justify-content: stretch; }
-  .stage__cta .btn, .stage__foot > .btn { flex: 1 1 auto; }
+  [data-yuza='proyektor'] .btn--icon { width: 48px; }
+  .stage__acts .btn--primary, .stage__foot > .btn { flex: 1 1 auto; }
 }
 @media (max-width: 599px) {
   .codes__list { grid-template-columns: minmax(0, 1fr); }
@@ -203,7 +190,7 @@
   [data-yuza='proyektor'] .board__score { min-width: 0; }
   [data-yuza='proyektor'] .podium { gap: .8rem; }
   [data-yuza='proyektor'] .podium__name { padding: .5rem .6rem .7rem; }
-  [data-yuza='proyektor'] .podium__name b { font-size: 1.4rem; }
+  [data-yuza='proyektor'] .podium__name b, [data-yuza='proyektor'] .winners--tugadi .podium__name b { font-size: 1.2rem; }
   [data-yuza='proyektor'] .podium__name span { font-size: 1.4rem; }
   [data-yuza='proyektor'] .podium__block { font-size: 5rem; }
   .count .count__num { width: 22rem; font-size: 13rem; }

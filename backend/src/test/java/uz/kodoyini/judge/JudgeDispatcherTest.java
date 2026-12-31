@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
+import uz.kodoyini.quiz.PointsMode;
 import uz.kodoyini.quiz.TaskContent;
 import uz.kodoyini.submission.SubmissionRepository;
 import uz.kodoyini.submission.SubmissionService;
@@ -26,7 +27,7 @@ class JudgeDispatcherTest {
 
     @Test
     void onlyLostSubmissionsAreSentAgain() {
-        TaskContent task = new TaskContent("t", "s", "", "print(1)", "1", List.of(), "x", 60);
+        TaskContent task = TaskContent.code("t", "s", "", "print(1)", "1", List.of(), "x", PointsMode.STANDARD, 60);
         when(submissions.findUnfinished()).thenReturn(List.of(lost, running));
         when(judge.lost(List.of(lost, running))).thenReturn(List.of(lost));
         when(submissions.findForJudge(lost)).thenReturn(Optional.of(new JudgeDispatcher.Work("kod", task)));

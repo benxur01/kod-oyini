@@ -1,5 +1,6 @@
 package uz.kodoyini;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -28,6 +29,7 @@ import org.springframework.security.web.authentication.preauth.PreAuthenticatedA
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import tools.jackson.databind.json.JsonMapper;
 import uz.kodoyini.game.PlayerPrincipal;
 
 /** To'liq kontekst bazasiz ko'tariladi: bean'lar, JPQL so'rovlar, xavfsizlik va xato javoblari. */
@@ -45,7 +47,8 @@ class ApplicationContextTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/auth/me", "/api/quizzes", "/api/library/tasks", "/api/games",
+    @ValueSource(strings = {"/api/auth/me", "/api/quizzes", "/api/library/tasks", "/api/library/tasks?lesson=49",
+            "/api/library", "/api/library/catalog/49-1", "/api/games",
             "/api/games/7f1c1f0e-0000-4000-8000-000000000000/state",
             "/api/games/7f1c1f0e-0000-4000-8000-000000000000/report", "/boshqa", "/actuator/env"})
     void protectedPathsNeedAToken(String path) throws Exception {
@@ -78,6 +81,32 @@ class ApplicationContextTest {
                 .andExpect(jsonPath("$[0].id").value("49-1"))
                 .andExpect(jsonPath("$[0].solution").doesNotExist())
                 .andExpect(jsonPath("$[0].hiddenTests").doesNotExist());
+    }
+
+    /** Ochiq ro'yxatda aynan shu to'rt maydon: shart, kod, natija yoki yechim qo'shilib qolsa test yiqiladi. */
+    @Test
+    void catalogIsPublicAndHasOnlyTitles() throws Exception {
+        String body = mvc.perform(get("/api/library/catalog"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=3600, public"))
+                .andExpect(jsonPath("$", hasSize(50)))
+                .andExpect(jsonPath("$[0].id").value("49-1"))
+                .andExpect(jsonPath("$[0].lesson").value(49))
+                .andExpect(jsonPath("$[0].lessonTitle").value("Class va Object"))
+                .andExpect(jsonPath("$[0].title").value("Birinchi klass"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonMapper.builder().build().readTree(body).valueStream())
+                .allSatisfy(item -> assertThat(item.propertyNames())
+                        .containsExactlyInAnyOrder("id", "lesson", "lessonTitle", "title"));
+    }
+
+    @Test
+    void onlyReadingTheCatalogIsPublic() throws Exception {
+        mvc.perform(get("/api/library/catalog").header("Authorization", "Bearer eskirgan")).andExpect(status().isOk());
+        mvc.perform(post("/api/library/catalog")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/library/tasks")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/library/tasks").with(player())).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/quizzes/" + UUID.randomUUID() + "/tasks/import")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -247,6 +276,6 @@ class ApplicationContextTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/games/{id}/state'].get.parameters", hasSize(1)))
                 .andExpect(jsonPath("$.paths['/api/games/{gameId}/submissions'].post.parameters", hasSize(1)))
-                .andExpect(jsonPath("$.paths['/api/quizzes'].get.parameters", hasSize(3)));
+                .andExpect(jsonPath("$.paths['/api/quizzes'].get.parameters", hasSize(4)));
     }
 }

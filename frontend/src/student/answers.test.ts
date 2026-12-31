@@ -45,6 +45,21 @@ describe('AnswerBox', () => {
     expect(onSettled).toHaveBeenCalledOnce();
   });
 
+  it("test savoli: ikkinchi bosish (boshqa javob) hech qachon ketmaydi, sahifa yangilansa ham", async () => {
+    post.mockRejectedValueOnce(new NetworkError());
+    const box = create();
+    box.choose(question, 2);
+    box.choose(question, 0);
+    await settle();
+    box.stop();
+    expect(loadAnswer(store, 'g')).toMatchObject({ choice: 2, status: 'pending' });
+    const after = create();
+    after.choose(question, 1);
+    await after.flush();
+    expect(post.mock.calls).toEqual([[{ gameTaskId: 't1', answer: 2 }], [{ gameTaskId: 't1', answer: 2 }]]);
+    expect(after.getAnswer()?.status).toBe('delivered');
+  });
+
   it("o'tkazib yuborishda kod yuborilmaydi", async () => {
     create().submit(question, null, false);
     await settle();

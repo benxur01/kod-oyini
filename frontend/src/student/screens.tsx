@@ -7,12 +7,14 @@ import { number } from '../lib/format';
 import { python, usePythonStatus } from '../python/python';
 import { Button } from '../ui/controls';
 import { Confetti, CountNumber, EmptyState, Notice, points, RankMove, Sticker } from '../ui/display';
+import { answerLabel, PointsSticker } from '../ui/Choice';
 import { Icon, Spinner, type IconName } from '../ui/Icon';
 import { useOnline, type Background } from '../ui/surface';
+import { countdownLeft, Intro, isReading } from './AnswerScreen';
 import { Decoration, Solo } from './Solo';
 import type { Answer } from './storage';
 
-export function Waiting({ nickname, late = false }: { nickname: string; late?: boolean }) {
+export function Waiting({ nickname, hasCode, late = false }: { nickname: string; hasCode: boolean; late?: boolean }) {
   const status = usePythonStatus();
   return (
     <Solo background="lime">
@@ -21,10 +23,10 @@ export function Waiting({ nickname, late = false }: { nickname: string; late?: b
       <div className="card solo__card">
         <h1 className="h2">{late ? 'Keyingi savolni kuting' : "O'qituvchi boshlashini kuting"}</h1>
         <p>{late ? "O'yin ketmoqda. Keyingi savol o'zi ochiladi." : "Taxallusingizni proyektordan toping. O'yin o'zi ochiladi."}</p>
-        {status === 'ready' ? <Notice tone="ok">Python tayyor</Notice>
+        {!hasCode ? null : status === 'ready' ? <Notice tone="ok">Python tayyor</Notice>
           : status === 'failed' ? <Notice tone="warn">Python yuklanmadi, lekin o'ynay olasiz. Kodingizni server tekshiradi.</Notice>
             : <div className="notice" role="status"><Spinner /><span>Python yuklanmoqda. Bu 10 soniyacha vaqt oladi.</span></div>}
-        {status === 'failed' && <Button icon="refresh" block network onClick={() => python.start()}>Pythonni qayta yuklash</Button>}
+        {hasCode && status === 'failed' && <Button icon="refresh" block network onClick={() => python.start()}>Pythonni qayta yuklash</Button>}
       </div>
     </Solo>
   );
@@ -32,11 +34,16 @@ export function Waiting({ nickname, late = false }: { nickname: string; late?: b
 
 export function Countdown({ client, state }: { client: GameClient; state: GameState }) {
   const now = useServerNow(client, true, 100);
-  const value = Math.min(3, Math.max(1, Math.ceil(((state.startsAt ?? now) - now) / 1000)));
+  const { intro } = state;
+  if (intro && isReading(state, now)) return <Intro client={client} state={state} intro={intro} />;
+  const value = Math.min(3, Math.max(1, Math.ceil(countdownLeft(state, now) / 1000)));
   return (
     <Solo background="sky">
       <Sticker color="yellow" className="tilt-l">{state.index + 1}-savol / {state.total}</Sticker>
-      <h1 className="h1">Tayyorlaning</h1><CountNumber value={value} /><p className="h2">{state.title}</p>
+      <h1 className="h1">Tayyorlaning</h1><CountNumber value={value} />
+      {/* Test savolining matni 3-2-1 dan keyin o'z ekranida chiqadi */}
+      <p className="h2">{intro?.introSeconds === undefined ? state.title : state.quizTitle}</p>
+      {intro && <PointsSticker mode={intro.points} />}
     </Solo>
   );
 }
@@ -54,31 +61,35 @@ export function Sent({ state, me, answer }: { state: GameState; me: Me; answer: 
     return () => clearTimeout(timer);
   }, [grading]);
 
-  const [icon, title, text, color] = sentText({ online, grading, delayed, submitted: me.submitted, answer });
+  const [icon, title, text, color] = sentText({ online, grading, delayed, submitted: me.submitted, answer, choice: state.task !== null && state.task.type !== 'CODE' });
   return (
     <Solo background="sky">
       <div className="bigicon" style={{ background: `var(${color})` }}>{icon ? <Icon name={icon} /> : <Spinner />}</div>
       <h1 className="h1" aria-live="polite">{title}</h1><p className="lead">{text}</p>
-      <div className="card solo__card solo__card--row"><span>{state.index + 1}-savol: {state.title}</span><b>{points(me.score)}</b></div>
+      <div className="card solo__card solo__card--row"><span>{answer?.choice !== undefined && state.task?.type !== 'CODE' && state.task ? <>Javobingiz: <b>{answerLabel(answer.choice, state.task.answers[answer.choice] ?? '')}</b></>
+        : `${state.index + 1}-savol${state.title && `: ${state.title}`}`}</span><b>{points(me.score)}</b></div>
     </Solo>
   );
 }
 
 type SentText = [icon: IconName | null, title: string, text: string, color: string];
 
-export function sentText({ online, grading, delayed, submitted, answer }:
-  { online: boolean; grading: boolean; delayed: boolean; submitted: boolean; answer: Answer | null }): SentText {
+/** @param choice test savoli: yozilgan kod ham, tekshiruvchi ham yo'q */
+export function sentText({ online, grading, delayed, submitted, answer, choice = false }:
+  { online: boolean; grading: boolean; delayed: boolean; submitted: boolean; answer: Answer | null; choice?: boolean }): SentText {
+  const saved = choice ? 'Javobingiz saqlangan.' : 'Kodingiz saqlangan.';
   const delivered = submitted || answer?.status === 'delivered';
   if (!delivered) {
     if (answer?.status === 'pending') {
-      return online ? [null, 'Javob yuborilmoqda', 'Kodingiz saqlangan. Shu sahifada kuting.', '--white']
-        : ['offline', 'Javob hali yuborilmadi', "Kodingiz saqlangan. Internet qaytganda o'zi yuboriladi.", '--yellow'];
+      return online ? [null, 'Javob yuborilmoqda', `${saved} Shu sahifada kuting.`, '--white']
+        : ['offline', 'Javob hali yuborilmadi', `${saved} Internet qaytganda o'zi yuboriladi.`, '--yellow'];
     }
     return ['clock', 'Vaqt tugadi', answer ? 'Javobingiz vaqtida yetib bormadi. Natijani kuting.'
-      : 'Kod yozilmagani uchun javob yuborilmadi. Natijani kuting.', '--yellow'];
+      : choice ? 'Javob tanlanmadi. Natijani kuting.' : 'Kod yozilmagani uchun javob yuborilmadi. Natijani kuting.', '--yellow'];
   }
   if (!online) return ['offline', 'Natija kutilmoqda', "Javobingiz serverda. Internet qaytganda natija o'zi ochiladi.", '--white'];
   if (!grading) return ['check', 'Javob yuborildi', 'Vaqt tugashini kuting. Natija hammaga birga ochiladi.', '--ok'];
+  if (choice) return ['check', 'Javob yuborildi', 'Natija hozir ochiladi.', '--ok'];
   if (delayed) return ['warn', 'Tekshiruv kechikyapti', "Kodingiz saqlangan. Shu sahifada kuting. Tekshirib bo'lmasa, seriyangiz saqlanadi.", '--yellow'];
   if (answer?.auto) return ['clock', 'Vaqt tugadi', "Yozgan kodingiz o'zi yuborildi. Natijani kuting.", '--yellow'];
   return [null, 'Kod tekshirilmoqda', 'Server kodingizni testlarda sinamoqda.', '--white'];
@@ -104,21 +115,28 @@ const LOOKS: Record<Exclude<AnswerStatus, 'PENDING'>, ResultLook> = {
 export function Result({ round, me, answer }: { round: RoundResult; me: Me; answer: Answer | null }) {
   const status = round.status === 'PENDING' ? 'UNGRADED' : round.status;
   const { background, icon, word, tip } = LOOKS[status];
+  const { correctAnswers, pointsMode } = round;
+  const free = pointsMode === 'NONE';
   const rows: [string, string][] = status === 'CORRECT'
-    ? [['Tezlik uchun', number(round.basePoints)],
+    ? free ? [] : [[pointsMode === 'DOUBLE' ? 'Tezlik uchun, 2 baravar' : 'Tezlik uchun', number(round.basePoints)],
       ...(round.streakBonus > 0 ? [[`Ketma-ket ${round.streak} ta uchun`, number(round.streakBonus)] as [string, string]] : [])]
-    : status === 'PARTIAL' || status === 'WRONG' ? [["O'tgan testlar", `${round.passed} / ${round.total}`]] : [];
+    : !correctAnswers && (status === 'PARTIAL' || status === 'WRONG') ? [["O'tgan testlar", `${round.passed} / ${round.total}`]] : [];
+  const lost = status === 'MISSING' && answer !== null;
+  // Test savolida maslahat o'rniga to'g'ri javobning o'zi yoziladi.
+  const advice = lost ? 'Javobingiz vaqtida yetib bormadi. Internetni tekshirib oling.'
+    : !correctAnswers ? tip : status === 'MISSING' ? 'Vaqt ichida javob tanlanmadi.' : undefined;
   return (
     <Solo background={background} className="result">
       <div className="bigicon"><Icon name={icon} /></div>
       <h1 className="result__word display" aria-live="polite">{word}</h1>
       <p className="result__score display tilt-l">
-        {status === 'UNGRADED' ? <small>Seriyangiz saqlandi</small>
+        {status === 'UNGRADED' || (free && status !== 'MISSING') ? <small>{free ? 'Ballsiz savol' : 'Seriyangiz saqlandi'}</small>
           : <>{round.points > 0 ? `+${number(round.points)}` : '0'} <small>ball</small></>}
       </p>
+      {correctAnswers && <CorrectAnswers round={round} answers={correctAnswers} />}
       {rows.length > 0 && <dl className="card solo__card breakdown">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
-      {tip && <p className="strong result__tip">{status === 'MISSING' && answer ? 'Javobingiz vaqtida yetib bormadi. Internetni tekshirib oling.' : tip}</p>}
-      {(status === 'CORRECT' || status === 'PARTIAL') && (
+      {advice && <p className="strong result__tip">{advice}</p>}
+      {(status === 'CORRECT' || status === 'PARTIAL' || correctAnswers) && (
         <div className="card solo__card myrank">
           <p className="myrank__top"><b className="display">{round.rank}-o'rin</b><RankMove by={round.rankChange} /></p>
           <p>{me.nickname}, jami <b>{number(round.score)}</b> ball</p>
@@ -126,6 +144,17 @@ export function Result({ round, me, answer }: { round: RoundResult; me: Me; answ
         </div>
       )}
     </Solo>
+  );
+}
+
+function CorrectAnswers({ round: { answer, status }, answers }: { round: RoundResult; answers: NonNullable<RoundResult['correctAnswers']> }) {
+  // To'g'ri topgan o'quvchiga o'z javobi, boshqalarga hamma to'g'ri javoblar.
+  const shown = status === 'CORRECT' ? answers.filter(({ index }) => index === answer) : answers;
+  return (
+    <div className="card solo__card togri">
+      <p className="small strong">{status === 'CORRECT' ? 'Javobingiz' : shown.length > 1 ? "To'g'ri javoblar" : "To'g'ri javob"}</p>
+      {shown.map(({ index, text }) => <p key={index} className="togri__javob">{answerLabel(index, text)}</p>)}
+    </div>
   );
 }
 
@@ -147,7 +176,7 @@ export function Skipped() {
 }
 
 /** REVEAL keldi, shaxsiy natija hali yo'q. Savol yopilgandan keyin kirgan o'quvchida u umuman bo'lmaydi. */
-export function ResultPending({ client, me }: { client: GameClient; me: Me }) {
+export function ResultPending({ client, me, hasCode }: { client: GameClient; me: Me; hasCode: boolean }) {
   const online = useOnline();
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -160,7 +189,7 @@ export function ResultPending({ client, me }: { client: GameClient; me: Me }) {
       clearTimeout(timer);
     };
   }, [client]);
-  if (late && online) return <Waiting nickname={me.nickname} late />;
+  if (late && online) return <Waiting nickname={me.nickname} hasCode={hasCode} late />;
   return (
     <Solo background="calm">
       <div className="bigicon">{online ? <Spinner /> : <Icon name="offline" />}</div>

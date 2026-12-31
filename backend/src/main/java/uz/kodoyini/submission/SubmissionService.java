@@ -23,6 +23,7 @@ import uz.kodoyini.game.Player;
 import uz.kodoyini.game.PlayerPrincipal;
 import uz.kodoyini.game.PlayerRepository;
 import uz.kodoyini.judge.JudgeResult;
+import uz.kodoyini.quiz.TaskContent;
 import uz.kodoyini.submission.SubmissionDtos.SubmissionInput;
 import uz.kodoyini.submission.SubmissionDtos.SubmissionItem;
 import uz.kodoyini.submission.SubmissionDtos.TaskSubmissions;
@@ -57,7 +58,7 @@ public class SubmissionService {
         if (!principal.gameId().equals(gameId)) {
             throw ApiException.notFound();
         }
-        if (!input.skip() && input.code() == null) {
+        if (!input.skip() && input.code() == null && input.answer() == null) {
             throw ApiException.validation("code", "To'ldirilishi shart.");
         }
         // Takror yuborilgan javob o'yin qatorini qulflamaydi: qulfda butun sinfning javoblari navbat kutadi.
@@ -72,17 +73,28 @@ public class SubmissionService {
         if (submissions.existsByGameIdAndPlayerIdAndGameTaskId(gameId, playerId, task.getId())) {
             return;
         }
+        TaskContent content = task.getContent();
+        requireKind(content, input);
         requireOpen(game, task, receivedAt);
 
         UUID id = UUID.randomUUID();
-        SubmissionStatus status = input.skip() ? SubmissionStatus.SKIPPED : SubmissionStatus.PENDING;
-        int inserted = submissions.insertOnce(id, gameId, playerId, task.getId(), input.skip() ? "" : input.code(),
-                status.name(), task.testCount(), receivedAt);
+        int inserted;
+        if (content.type().isChoice()) {
+            // Shu yerning o'zida baholanadi, tekshiruvchiga bormaydi. Natija REVEAL gacha hech kimga aytilmaydi.
+            boolean correct = content.isCorrect(input.answer());
+            inserted = submissions.insertOnce(id, gameId, playerId, task.getId(), "", input.answer(),
+                    (correct ? SubmissionStatus.CORRECT : SubmissionStatus.WRONG).name(), correct ? 1 : 0,
+                    task.testCount(), receivedAt);
+        } else {
+            SubmissionStatus status = input.skip() ? SubmissionStatus.SKIPPED : SubmissionStatus.PENDING;
+            inserted = submissions.insertOnce(id, gameId, playerId, task.getId(), input.skip() ? "" : input.code(),
+                    null, status.name(), 0, task.testCount(), receivedAt);
+            if (inserted == 1 && status == SubmissionStatus.PENDING) {
+                events.publishEvent(new Queued(id));
+            }
+        }
         if (inserted == 0) {
             return;
-        }
-        if (status == SubmissionStatus.PENDING) {
-            events.publishEvent(new Queued(id));
         }
         events.publishEvent(new AnswersChanged(gameId));
         engine.onSubmission(game);
@@ -118,6 +130,17 @@ public class SubmissionService {
                 .sorted(Comparator.comparing(SubmissionItem::nickname, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         return new TaskSubmissions(task.getId(), task.getContent().title(), task.getContent().solution(), items);
+    }
+
+    /** Test savoliga faqat javob raqami, kod savoliga faqat kod yoki o'tkazish. */
+    private static void requireKind(TaskContent content, SubmissionInput input) {
+        if (!content.type().isChoice()) {
+            if (!input.skip() && input.code() == null) {
+                throw ApiException.validation("code", "To'ldirilishi shart.");
+            }
+        } else if (input.answer() == null || input.answer() >= content.answers().size()) {
+            throw ApiException.validation("answer", "Bunday javob yo'q.");
+        }
     }
 
     private static void requireOpen(Game game, GameTask task, Instant receivedAt) {

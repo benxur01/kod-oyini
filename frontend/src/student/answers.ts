@@ -23,6 +23,11 @@ export function shouldAutoSend({ status, endsAt, now, answered, code, starter }:
 
 const RETRY = 1_000;
 
+function bodyOf({ taskId, code, choice }: Answer): SubmissionInput {
+  if (choice !== undefined) return { gameTaskId: taskId, answer: choice };
+  return code === null ? { gameTaskId: taskId, skip: true } : { gameTaskId: taskId, code };
+}
+
 interface Deps {
   gameId: string;
   store: KeyValue;
@@ -54,8 +59,17 @@ export class AnswerBox {
 
   /** Bu savolga javob berilgan bo'lsa e'tiborga olinmaydi. */
   submit(question: { taskId: string; index: number }, code: string | null, auto: boolean): void {
-    if (this.answer?.taskId === question.taskId) return;
-    this.set({ ...question, gameId: this.deps.gameId, code, auto, status: 'pending' });
+    this.add({ ...question, gameId: this.deps.gameId, code, auto, status: 'pending' });
+  }
+
+  /** Test savoli: bitta bosish. Ikkinchisi (boshqa javob bo'lsa ham) e'tiborga olinmaydi. */
+  choose(question: { taskId: string; index: number }, choice: number): void {
+    this.add({ ...question, gameId: this.deps.gameId, code: null, choice, auto: false, status: 'pending' });
+  }
+
+  private add(answer: Answer): void {
+    if (this.answer?.taskId === answer.taskId) return;
+    this.set(answer);
     void this.flush();
   }
 
@@ -73,8 +87,7 @@ export class AnswerBox {
     this.sending = true;
     let status: Answer['status'] = 'delivered';
     try {
-      await this.deps.post(answer.code === null ? { gameTaskId: answer.taskId, skip: true }
-        : { gameTaskId: answer.taskId, code: answer.code });
+      await this.deps.post(bodyOf(answer));
     } catch (error) {
       status = isTransient(error) ? 'pending' : 'rejected';
     }

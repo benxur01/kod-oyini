@@ -4,7 +4,7 @@ import { ApiError, hasCode, messageOf } from '../api/http';
 import { clockText, pinDigits, pinText } from '../lib/format';
 import { storage } from '../lib/storage';
 import { Button, Input } from '../ui/controls';
-import { EmptyState, Logo, Notice, Sticker } from '../ui/display';
+import { EmptyState, Notice, Sticker } from '../ui/display';
 import { OnlineContext } from '../ui/surface';
 import { useBrowserOnline } from '../ui/useBrowserOnline';
 import { checkPin, join } from './api';
@@ -26,6 +26,8 @@ export function JoinPage() {
   const [blockedUntil, setBlockedUntil] = useState(0);
   /** PIN to'g'ri, lekin hozir kirib bo'lmaydi: taxallus sahifasida ko'rinadi, u yerdan qayta urinsa bo'ladi. */
   const [closed, setClosed] = useState<unknown>(null);
+  /** Taxallusni sayt beradi: PIN tekshirilganda server aytadi, QR da havolaning o'zida yozilgan. */
+  const [given, setGiven] = useState(params.get('ism') === 'sayt');
 
   // QR qayta skaner qilinsa yoki sahifa yangilansa, o'sha o'yindagi o'quvchi o'z joyiga qaytadi.
   if (saved && linked === saved.pin) return <Navigate to="/oyin" replace />;
@@ -44,23 +46,30 @@ export function JoinPage() {
 
   const next = async () => {
     try {
-      await checkPin(pin, code);
+      const info = await checkPin(pin, code);
+      setGiven(info?.giveNicknames === true);
       setClosed(null);
     } catch (error) {
       if (showOnPinStep(error)) return;
       if (!hasCode(error, 'GAME_LOCKED', 'GAME_FULL', 'GAME_OVER')) return setPinError(messageOf(error));
+      setGiven(false);
       setClosed(error);
     }
     setStep('name');
   };
 
-  const enter = async (nickname: string) => {
+  const enter = async (nickname: string | null) => {
     try {
       const player = await join(pin, code, nickname);
       savePlayer(storage, { ...player, pin });
       await navigate('/oyin');
       return null;
     } catch (error) {
+      // Havola olingandan keyin sozlama o'chirilgan: endi taxallusni o'quvchi yozadi.
+      if (nickname === null && hasCode(error, 'VALIDATION')) {
+        setGiven(false);
+        return null;
+      }
       return showOnPinStep(error) ? null : error;
     }
   };
@@ -70,7 +79,7 @@ export function JoinPage() {
       {step === 'pin'
         ? <PinStep pin={pin} error={pinError} blockedUntil={blockedUntil} canReturn={saved !== null}
           onReturn={() => void navigate('/oyin')} onChange={value => { setPin(value); setPinError(''); }} onNext={next} />
-        : <NameStep pin={pin} closed={closed} onSubmit={enter} onReset={() => { setPin(''); setStep('pin'); }} />}
+        : <NameStep pin={pin} given={given} closed={closed} onSubmit={enter} onReset={() => { setPin(''); setStep('pin'); }} />}
     </OnlineContext>
   );
 }
@@ -112,9 +121,8 @@ function PinStep({ pin, error, blockedUntil, canReturn, onReturn, onChange, onNe
     setBusy(false);
   };
   return (
-    <Solo background="lime">
+    <Solo background="lime" menu>
       <Decoration />
-      <Logo big />
       <form className="card solo__card" noValidate onSubmit={submit}>
         <h1 className="h1">O'yinga kirish</h1>
         {wait > 0 && <Notice tone="warn">Juda ko'p urinish bo'ldi. Biroz kutib, qayta yozing.</Notice>}
@@ -130,8 +138,8 @@ function PinStep({ pin, error, blockedUntil, canReturn, onReturn, onChange, onNe
   );
 }
 
-function NameStep({ pin, closed, onSubmit, onReset }:
-  { pin: string; closed: unknown; onSubmit(nickname: string): Promise<unknown>; onReset(): void }) {
+function NameStep({ pin, given, closed, onSubmit, onReset }:
+  { pin: string; /** Taxallusni sayt beradi */ given: boolean; closed: unknown; onSubmit(nickname: string | null): Promise<unknown>; onReset(): void }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(closed);
@@ -139,11 +147,11 @@ function NameStep({ pin, closed, onSubmit, onReset }:
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending.current || !name.trim()) return;
+    if (pending.current || (!given && !name.trim())) return;
     pending.current = true;
     setBusy(true);
     setError(null);
-    setError(await onSubmit(name.trim()));
+    setError(await onSubmit(given ? null : name.trim()));
     pending.current = false;
     setBusy(false);
   };
@@ -168,15 +176,15 @@ function NameStep({ pin, closed, onSubmit, onReset }:
       <Decoration />
       <Sticker className="tilt-l">PIN {pinText(pin)}</Sticker>
       <form className="card solo__card" noValidate onSubmit={submit}>
-        <h1 className="h1">Sizni qanday ataymiz?</h1>
+        <h1 className="h1">{given ? 'Taxallusni sayt beradi' : 'Sizni qanday ataymiz?'}</h1>
         {error !== null && !field && <Notice tone="warn">{messageOf(error)}</Notice>}
-        <Input id="ism" label="Taxallus" hint="Bu nom proyektorda chiqadi. Familiya yozmang." error={field} maxLength={20}
+        {given ? <p>Kirganingizda ismingiz chiqadi. Uni proyektordan toping.</p> : <Input id="ism" label="Taxallus" hint="Bu nom proyektorda chiqadi. Familiya yozmang." error={field} maxLength={20}
           autoComplete="off" placeholder="Masalan, Sevara" readOnly={busy} value={name}
-          onChange={event => { setName(event.target.value); setError(null); }} />
-        <Button type="submit" kind="primary" block big network busy={busy} disabled={!name.trim()}>
+          onChange={event => { setName(event.target.value); setError(null); }} />}
+        <Button type="submit" kind="primary" block big network busy={busy} disabled={!given && !name.trim()}>
           {busy ? 'Kirilmoqda' : locked ? 'Yana urinish' : 'Kirish'}
         </Button>
-        <Button icon="shuffle" block disabled={busy} onClick={() => { setName(randomNickname(name)); setError(null); }}>Tasodifiy taxallus</Button>
+        {!given && <Button icon="shuffle" block disabled={busy} onClick={() => { setName(randomNickname(name)); setError(null); }}>Tasodifiy taxallus</Button>}
       </form>
     </Solo>
   );

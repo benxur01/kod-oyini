@@ -65,6 +65,16 @@ describe('Session', () => {
     expect(server.refreshes).toBe(1);
   });
 
+  it("menyu uchun taxmin so'rov yubormaydi, tiklash rad etilsa belgi o'chadi", async () => {
+    const session = tab();
+    expect(session.seemsSignedIn()).toBe(true);
+    expect(server.calls).toEqual([]);
+    server.cookie = 'eskirgan';
+    await session.restore();
+    expect(session.seemsSignedIn()).toBe(false);
+    expect(tab().seemsSignedIn()).toBe(false);
+  });
+
   it("401 kelsa bir marta yangilab, so'rovni bir marta qaytaradi", async () => {
     const session = tab();
     await session.refresh();

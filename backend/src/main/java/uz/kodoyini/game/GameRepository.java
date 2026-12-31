@@ -40,7 +40,18 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
                     then cast((select count(t.id) from Task t where t.quizId = g.quizId) as Integer)
                     else g.taskCount end,
                 cast((select count(p.id) from Player p where p.gameId = g.id and p.kickedAt is null) as Integer),
-                g.createdAt, g.startedAt, g.finishedAt)
+                g.createdAt, g.startedAt, g.finishedAt,
+                (select count(s.id) from Submission s
+                    join GameTask t on t.id = s.gameTaskId join Player p on p.id = s.playerId
+                    where s.gameId = g.id and s.status = uz.kodoyini.submission.SubmissionStatus.CORRECT
+                    and t.revealedAt is not null and t.content.points <> uz.kodoyini.quiz.PointsMode.NONE
+                    and p.kickedAt is null),
+                (select count(p.id) from GameTask t join Player p on p.gameId = t.gameId
+                    left join Submission s on s.gameTaskId = t.id and s.playerId = p.id
+                    where t.gameId = g.id
+                    and t.revealedAt is not null and t.content.points <> uz.kodoyini.quiz.PointsMode.NONE
+                    and p.kickedAt is null and (s.id is null and p.joinedAt <= coalesce(t.closedAt, t.revealedAt)
+                        or s.status <> uz.kodoyini.submission.SubmissionStatus.UNGRADED)))
             from Game g
             where g.teacherId = :teacherId and (:anyQuiz = true or g.quizId = :quizId)
             and ((:open = true and g.status <> uz.kodoyini.game.GameStatus.FINISHED)

@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
+import { Topbar } from '../site/Topbar';
 import { CodeSticker, Page } from '../ui/display';
 import { useSurface, type Background } from '../ui/surface';
 
-/** O'quvchining bitta kartali ekrani: PIN, kutish, natija va h.k. */
-export function Solo({ background, className = '', children }: { background: Background; className?: string; children: ReactNode }) {
+/** O'quvchining bitta kartali ekrani: PIN, kutish, natija va h.k. Sayt menyusi faqat PIN sahifasida: o'yinda chalg'itmasin. */
+export function Solo({ background, className = '', menu = false, children }:
+  { background: Background; className?: string; menu?: boolean; children: ReactNode }) {
   useSurface('telefon', background);
-  return <Page className="student"><main className={`solo ${className}`}>{children}</main></Page>;
+  return <Page className="student">{menu && <Topbar />}<main className={`solo ${className}`}>{children}</main></Page>;
 }
 
 export function Decoration() {

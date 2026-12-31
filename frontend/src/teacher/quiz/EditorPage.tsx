@@ -1,145 +1,191 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useBlocker, useNavigate, useParams } from 'react-router';
-import { ApiError, messageOf } from '../../api/http';
+import { useBlocker, useLocation, useNavigate, useParams } from 'react-router';
+import { messageOf } from '../../api/http';
+import type { TaskType } from '../../api/types';
 import { timeText } from '../../lib/format';
 import { storage } from '../../lib/storage';
-import { Button, IconButton, Input } from '../../ui/controls';
-import { EmptyState, Notice, Page, Skeleton, Toast } from '../../ui/display';
+import { Button } from '../../ui/controls';
+import { EmptyState, Logo, Page, Skeleton, Toast } from '../../ui/display';
 import { Icon, Spinner } from '../../ui/Icon';
 import { Modal } from '../../ui/Modal';
 import { useOnline, useSurface } from '../../ui/surface';
-import { tasksApi, teacherApi } from '../api';
+import { newQuizApi, tasksApi, teacherApi } from '../api';
 import { DeleteDialog } from '../DeleteDialog';
-import { TaskPicker } from '../TaskPicker';
+import { useOpenRoom } from '../rooms';
+import { AddPanel } from './AddPanel';
+import { IncompleteDialog, ReadyDialog, SettingsDialog } from './dialogs';
 import { draftsOf } from './drafts';
 import { isUntouched, MAX_TASKS } from './fields';
+import { Preview } from './Preview';
+import { Properties } from './Properties';
 import { QuestionForm } from './QuestionForm';
-import { nameOf, QuestionList } from './QuestionList';
+import { nameOf, SlideList } from './SlideList';
 import { QuizEditor, type EditorState, type Question } from './store';
+
+/** Hali serverda yo'q o'yinning manzili: birinchi yozuvdan keyin o'rniga haqiqiy id qo'yiladi. */
+const NEW = 'yangi';
+const editorPath = (quizId: string) => `/oqituvchi/muharrir/${quizId}`;
+
+/** Yangi o'yin yaratilib, manzil almashganda ham sahifa o'sha-o'sha: yozilayotgan maydon qayta yasalmaydi. */
+const sessionOf = ({ state }: { state: unknown }): string | undefined =>
+  typeof state === 'object' && state !== null && 'muharrir' in state ? String(state.muharrir) : undefined;
 
 export function EditorRoute() {
   const { quizId = '' } = useParams();
-  return <EditorPage key={quizId} quizId={quizId} />;
+  const session = sessionOf(useLocation()) ?? quizId;
+  return <EditorPage key={session} quizId={quizId} session={session} />;
 }
 
-type Dialog = 'rename' | 'import' | 'deleteQuiz' | 'start' | { question: Question } | null;
+type Dialog = 'settings' | 'name' | 'deleteQuiz' | 'incomplete' | 'ready' | 'preview' | { question: Question } | { addAt: number } | null;
 
-function EditorPage({ quizId }: { quizId: string }) {
+function EditorPage({ quizId, session }: { quizId: string; session: string }) {
   useSurface('ish', 'calm');
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const [editor] = useState(() => new QuizEditor(tasksApi(quizId), draftsOf(storage, quizId)));
+  const [editor] = useState(() => new QuizEditor(quizId === NEW ? newQuizApi() : tasksApi(quizId), draftsOf(storage, quizId)));
   const state = useSyncExternalStore(editor.subscribe, editor.getState);
   const [selected, setSelected] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState('');
 
   useEffect(() => {
     editor.start();
     return () => {
       editor.stop();
-      void queries.invalidateQueries({ queryKey: ['quizzes'] });
+      const { quizId: id } = editor.getState();
+      const left = editor.isAbandoned() && id !== null ? teacherApi.deleteQuiz(id).catch(() => undefined) : Promise.resolve();
+      void left.then(() => Promise.all([['quizzes'], ['quiz']].map(queryKey => queries.invalidateQueries({ queryKey }))));
     };
   }, [editor, queries]);
-  const leaving = useLeaveGuard(editor);
+  const leaving = useLeaveGuard(editor, session);
+  const created = state.quizId;
+  useEffect(() => {
+    if (quizId === NEW && created !== null) void navigate(editorPath(created), { replace: true, state: { muharrir: session } });
+  }, [quizId, created, session, navigate]);
   // Tor ekranda maydonlar ro'yxatning tagida: savol tanlangani ko'rinsin.
   useEffect(() => {
     if (selected !== null && matchMedia('(max-width: 1023px)').matches) document.querySelector('.edform')?.scrollIntoView();
   }, [selected]);
 
-  const start = useMutation({
-    mutationFn: () => teacherApi.createGame(quizId),
-    onSuccess: game => {
-      leaving.allow();
-      void navigate(`/oqituvchi/oyin/${game.id}`);
-    },
-  });
-  const askToStart = async () => {
-    if (await editor.flush()) start.mutate();
-    else setDialog('start');
-  };
+  const start = useOpenRoom(leaving.allow);
 
   const { questions, title } = state;
   // Avval e'tibor kerak bo'lgan savol ochiladi, bo'lmasa birinchisi.
   const current = questions.find(question => question.key === selected)
     ?? questions.find(question => question.status === 'recovery' || question.status === 'gone') ?? questions[0];
   const index = current ? questions.indexOf(current) : -1;
-  const saved = questions.filter(question => question.id !== null).length;
+  const full = questions.length >= MAX_TASKS;
   const close = () => setDialog(null);
-  const add = () => setSelected(editor.add());
+  const library = () => void navigate('/oqituvchi');
+  const leave = () => {
+    leaving.allow();
+    library();
+  };
+  const select = (key: string | null) => { if (key !== null) setSelected(key); };
+  const add = (type: TaskType) => {
+    close();
+    select(editor.add(type));
+  };
+  const remove = async (question: Question) => {
+    const at = questions.indexOf(question);
+    const next = questions[at + 1] ?? questions[at - 1];
+    await editor.remove(question.key);
+    if (question.key === current?.key) setSelected(next?.key ?? null);
+  };
+  const askToDelete = (question: Question) => question.id === null && isUntouched(question.fields) ? void remove(question) : setDialog({ question });
+
+  const save = async () => {
+    setSaving(true);
+    setFailure('');
+    const done = await editor.flush();
+    setSaving(false);
+    if (!editor.getState().questions.length || editor.incomplete().length) return setDialog('incomplete');
+    if (!done) return setFailure(editor.getState().message || "O'yin saqlanmadi. Internetni tekshirib, qayta urining.");
+    setDialog('ready');
+  };
 
   if (state.phase === 'missing' || state.phase === 'failed') {
     const missing = state.phase === 'missing';
     return (
-      <Page><main className="wrap">
+      <Page><header className="edtop"><Logo /></header><main className="wrap">
         <EmptyState icon={missing ? 'search' : 'warn'} error title={missing ? "O'yin topilmadi" : "O'yin ochilmadi"}
           text={missing ? "Bu o'yin o'chirilgan yoki boshqa hisobga tegishli." : state.message}>
           {!missing && <Button kind="primary" icon="refresh" network onClick={() => void editor.open()}>Qayta urinish</Button>}
-          <Button icon="left" onClick={() => void navigate('/oqituvchi')}>O'yinlarim</Button>
+          <Button icon="left" onClick={library}>O'yinlarim</Button>
         </EmptyState>
       </main></Page>
     );
   }
   const loading = state.phase === 'loading';
   return (
-    <Page banner="Internet uzildi. Yozganlaringiz shu brauzerda saqlanadi">
-      <div className="edbar"><div className="edbar__in">
-        <Button kind="link" icon="left" onClick={() => void navigate('/oqituvchi')}>O'yinlarim</Button>
-        <div className="edbar__title">
-          <h1 className="h2 edbar__name">{loading ? "O'yin" : title}</h1>
-          {!loading && <IconButton icon="pencil" label="O'yin nomini o'zgartirish" network onClick={() => setDialog('rename')} />}
+    <Page className="edpage" banner="Internet uzildi. Yozganlaringiz shu brauzerda saqlanadi">
+      <header className="edtop">
+        <Logo />
+        <div className="edtop__nom">
+          <h1 className="edtop__title">{loading ? "O'yin" : title}</h1>
+          <Button icon="gear" disabled={loading} onClick={() => setDialog('settings')}>Sozlamalar</Button>
         </div>
-        <div className="edbar__save"><SaveState state={state} onRetry={editor.retry} /></div>
-        <Button icon="play" network busy={start.isPending} disabled={!saved} onClick={() => void askToStart()}>Boshlash</Button>
-      </div></div>
+        <div className="edtop__holat"><SaveState state={state} onRetry={editor.retry} /></div>
+        <div className="edtop__acts">
+          <Button icon="eye" disabled={!current} onClick={() => setDialog('preview')}>Ko'rish</Button>
+          <Button onClick={library}>Yopish</Button>
+          <Button kind="primary" busy={saving} disabled={loading} onClick={() => void save()}>Saqlash</Button>
+        </div>
+      </header>
       {loading ? <Loading /> : (
-        <main className={`wrap ed ${current ? '' : 'ed--bosh'}`}>
-          {start.isError && <div className="ed__wide"><Toast tone="bad">{messageOf(start.error)}</Toast></div>}
-          <QuestionList editor={editor} questions={questions} current={current?.key ?? null} full={questions.length >= MAX_TASKS}
-            onSelect={setSelected} onAdd={add} onImport={() => setDialog('import')} onDeleteQuiz={() => setDialog('deleteQuiz')} />
-          {current ? (
-            <QuestionForm key={`${current.key}:${current.revision}`} editor={editor} question={current} index={index} movable={saved}
-              occupied={questions.some(question => question.check.state === 'running')}
-              onDelete={() => current.id === null && isUntouched(current.fields) ? void editor.remove(current.key) : setDialog({ question: current })} />
-          ) : (
-            <div className="card empty--card">
-              <EmptyState icon="pencil" title="Hali savol yo'q" text="Yangi savol yozing yoki tayyor 50 ta topshiriqdan qo'shing.">
-                <Button kind="primary" icon="plus" onClick={add}>Birinchi savolni qo'shish</Button>
-                <Button network onClick={() => setDialog('import')}>Tayyor topshiriqlar</Button>
+        <main className="ed">
+          <SlideList editor={editor} questions={questions} current={current?.key ?? null} full={full}
+            onSelect={setSelected} onAdd={addAt => setDialog({ addAt })} onDuplicate={question => select(editor.duplicate(question.key))} onDelete={askToDelete} />
+          <div className="ed__orta">
+            {failure && <Toast tone="bad">{failure}</Toast>}
+            {current ? <QuestionForm key={`${current.key}:${current.revision}`} editor={editor} question={current} index={index} /> : (
+              <EmptyState icon="pencil" title="Hali savol yo'q" text="Birinchi savolni qo'shing yoki tayyor topshiriqlardan tanlang.">
+                <Button kind="primary" icon="plus" onClick={() => setDialog({ addAt: 0 })}>Savol qo'shish</Button>
               </EmptyState>
-            </div>
+            )}
+          </div>
+          {current && (
+            <Properties key={current.key} editor={editor} question={current} index={index} count={questions.length} full={full}
+              occupied={questions.some(question => question.check.state === 'running')}
+              onDuplicate={() => select(editor.duplicate(current.key))} onDelete={() => askToDelete(current)} />
           )}
         </main>
       )}
-      {dialog === 'rename' && <RenameDialog quizId={quizId} title={title} editor={editor} onClose={close} />}
-      {dialog === 'import' && <ImportDialog editor={editor} room={MAX_TASKS - questions.length} onClose={close} />}
+      {(dialog === 'settings' || dialog === 'name') && (
+        <SettingsDialog editor={editor} state={state} onSaved={() => setDialog(dialog === 'name' ? 'ready' : null)} onDelete={() => setDialog('deleteQuiz')}
+          onClose={() => setDialog(dialog === 'name' ? 'ready' : null)} />
+      )}
+      
+      {dialog === 'preview' && <Preview questions={questions} initial={index} onClose={close} />}
+      {dialog === 'incomplete' && (
+        <IncompleteDialog issues={editor.incomplete()} total={questions.length} onLeave={leave} onClose={close}
+          onFix={question => { close(); setSelected(question.key); }} />
+      )}
+      {dialog === 'ready' && (
+        <ReadyDialog state={state} starting={start.isPending} error={start.isError ? messageOf(start.error) : ''} onStart={() => start.mutate({ quizId: created ?? '' })}
+          onTry={() => setDialog('preview')} onRename={() => setDialog('name')} onDone={leave} onClose={close} />
+      )}
       {dialog === 'deleteQuiz' && (
         <DeleteDialog title="O'yin o'chirilsinmi?" text="Hamma savollari ham o'chadi, buni qaytarib bo'lmaydi. O'tgan o'yinlarning hisobotlari qoladi."
           remove={async () => {
-            await teacherApi.deleteQuiz(quizId);
+            if (created !== null) await teacherApi.deleteQuiz(created);
             editor.discardAll();
             leaving.allow();
             await navigate('/oqituvchi');
           }} onClose={close} />
       )}
-      {typeof dialog === 'object' && dialog && (
-        <DeleteDialog title={`"${nameOf(dialog.question)}" o'chirilsinmi?`} text="Savol testlari va yechimi bilan birga o'chadi. Buni qaytarib bo'lmaydi."
-          local={dialog.question.id === null} remove={async () => {
-            const next = questions[index + 1] ?? questions[index - 1];
-            await editor.remove(dialog.question.key);
-            setSelected(next?.key ?? null);
-          }} onClose={close} />
+      {typeof dialog === 'object' && dialog && 'addAt' in dialog && (
+        <AddPanel editor={editor} room={MAX_TASKS - questions.length} top={dialog.addAt} onAdd={add} onClose={close} />
       )}
-      {dialog === 'start' && (
-        <Modal title="Saqlanmagan savol bor" text={`${unsavedText(questions)} O'yinga faqat saqlangan savollar kiradi.`} onClose={close}>
-          <div className="modal__acts">
-            <Button network onClick={() => { close(); start.mutate(); }}>Baribir boshlash</Button><Button onClick={close}>Muharrirga qaytish</Button>
-          </div>
-        </Modal>
+      {typeof dialog === 'object' && dialog && 'question' in dialog && (
+        <DeleteDialog title={`"${nameOf(dialog.question)}" o'chirilsinmi?`} text="Savol javoblari, testlari va yechimi bilan birga o'chadi. Buni qaytarib bo'lmaydi."
+          local={dialog.question.id === null} remove={() => remove(dialog.question)} onClose={close} />
       )}
       {leaving.asking && (
-        <Modal title="Saqlanmagan o'zgarish bor" onClose={leaving.stay}
-          text={`${unsavedText(questions)} Chiqsangiz, yozganlaringiz faqat shu brauzerda qoladi va o'yinni qayta ochganingizda taklif qilinadi.`}>
+        <Modal title="Tugallanmagan savol bor" onClose={leaving.stay}
+          text={`${unsavedText(questions)} Chiqsangiz, yozganlaringiz faqat shu brauzerda qoladi va o'yinni qayta ochganingizda joyida turadi.`}>
           <div className="modal__acts">
             <Button onClick={leaving.leave}>Baribir chiqish</Button><Button onClick={leaving.stay}>Qolish</Button>
           </div>
@@ -160,11 +206,11 @@ function unsavedText(questions: readonly Question[]): string {
  * Chiqishdan oldin kutib turgan tahrirlar saqlanadi. Saqlab bo'lmasa so'raladi: ilova ichida oyna bilan, tab
  * yopilayotganda brauzerning o'z ogohlantirishi bilan.
  */
-function useLeaveGuard(editor: QuizEditor) {
+function useLeaveGuard(editor: QuizEditor, session: string) {
   const allowed = useRef(false);
   const [asking, setAsking] = useState(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    !allowed.current && currentLocation.pathname !== nextLocation.pathname && editor.hasUnsaved());
+    !allowed.current && sessionOf(nextLocation) !== session && currentLocation.pathname !== nextLocation.pathname && editor.hasUnsaved());
   const pending = useRef(blocker);
   useEffect(() => { pending.current = blocker; });
 
@@ -202,7 +248,7 @@ function useLeaveGuard(editor: QuizEditor) {
 /** Butun o'yin bo'yicha bitta holat: avval o'qituvchidan nimadir kutayotgani, keyin yo'ldagisi. */
 function SaveState({ state, onRetry }: { state: EditorState; onRetry(): void }) {
   const online = useOnline();
-  const { questions, order, phase, savedAt, message } = state;
+  const { questions, order, phase, savedAt, message, beginFailed, quizId } = state;
   if (phase === 'loading') return <span className="save" role="status"><Spinner /><span>Ochilmoqda</span></span>;
   const first = (...statuses: Question['status'][]) => {
     const index = questions.findIndex(question => statuses.includes(question.status));
@@ -211,12 +257,12 @@ function SaveState({ state, onRetry }: { state: EditorState; onRetry(): void }) 
   const choice = first('conflict', 'gone', 'recovery');
   const invalid = first('invalid');
   const draft = questions.findIndex(question => question.status === 'draft' && !isUntouched(question.fields)) + 1;
-  const failed = first('failed') !== null || order === 'failed';
+  const failed = first('failed') !== null || order === 'failed' || beginFailed;
   if (failed && !online) return <span className="save" role="status"><Icon name="offline" /><span>Internet kelganda saqlanadi</span></span>;
   if (failed) {
     return (
       <>
-        <span className="save save--bad" role="alert"><Icon name="alert" /><span>{order === 'failed' && message ? `Saqlanmadi. ${message}` : 'Saqlanmadi'}</span></span>
+        <span className="save save--bad" role="alert"><Icon name="alert" /><span>{(order === 'failed' || beginFailed) && message ? `Saqlanmadi. ${message}` : 'Saqlanmadi'}</span></span>
         <Button kind="link" onClick={onRetry}>Qayta saqlash</Button>
       </>
     );
@@ -225,61 +271,17 @@ function SaveState({ state, onRetry }: { state: EditorState; onRetry(): void }) 
   if (invalid) return <span className="save save--bad" role="alert"><Icon name="alert" /><span>Saqlanmadi: {invalid}-savolni to'g'rilang</span></span>;
   if (first('waiting', 'saving') || order === 'saving') return <span className="save" role="status"><Spinner /><span>Saqlanmoqda</span></span>;
   if (draft) return <span className="save" role="status"><Icon name="pencil" /><span>{draft}-savol qoralama</span></span>;
+  // Yangi o'yin hali yaratilmagan: saqlaydigan narsaning o'zi yo'q.
+  if (quizId === null) return <span className="save" role="status"><Icon name="pencil" /><span>Yangi o'yin</span></span>;
   return <span className="save" role="status"><Icon name="check" /><span>Saqlandi {timeText(savedAt)}</span></span>;
 }
 
-function RenameDialog({ quizId, title, editor, onClose }: { quizId: string; title: string; editor: QuizEditor; onClose(): void }) {
-  const [name, setName] = useState(title);
-  const rename = useMutation({
-    mutationFn: () => teacherApi.renameQuiz(quizId, name.trim()),
-    onSuccess: quiz => { editor.renamed(quiz); onClose(); },
-  });
-  const error = rename.error instanceof ApiError ? rename.error.fields['title'] : undefined;
-  return (
-    <Modal title="O'yin nomi" onClose={onClose}>
-      <form className="stack" noValidate onSubmit={event => {
-        event.preventDefault();
-        if (name.trim() && !rename.isPending) rename.mutate();
-      }}>
-        <Input id="oyin-nomi" label="Nomi" maxLength={80} autoComplete="off" value={name} error={error} onChange={event => setName(event.target.value)} />
-        {rename.isError && !error && <Notice tone="bad">{messageOf(rename.error)}</Notice>}
-        <div className="modal__acts">
-          <Button type="submit" kind="primary" network busy={rename.isPending} disabled={!name.trim()}>Saqlash</Button><Button onClick={onClose}>Bekor qilish</Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function ImportDialog({ editor, room, onClose }: { editor: QuizEditor; room: number; onClose(): void }) {
-  const [chosen, setChosen] = useState<string[]>([]);
-  const add = useMutation({ mutationFn: () => editor.importTasks(chosen), onSuccess: onClose });
-  const tooMany = chosen.length > room;
-  return (
-    <Modal title="Tayyor topshiriq qo'shish" wide onClose={onClose}>
-      <form className="modal__form modal__form--picker" noValidate onSubmit={event => {
-        event.preventDefault();
-        if (chosen.length && !tooMany && !add.isPending) add.mutate();
-      }}>
-        <TaskPicker chosen={chosen} onChange={setChosen} />
-        {add.isError || tooMany ? <Notice tone="bad">{tooMany ? `O'yinda ko'pi bilan ${MAX_TASKS} ta savol bo'ladi, yana ${room} ta joy bor.` : messageOf(add.error)}</Notice>
-          : <p className="strong" role="status">{chosen.length ? `${chosen.length} ta savol tanlandi` : 'Savollar ro\'yxat oxiriga qo\'shiladi, keyin tahrirlasa bo\'ladi.'}</p>}
-        <div className="modal__acts">
-          <Button type="submit" kind="primary" network busy={add.isPending} disabled={!chosen.length || tooMany}>{add.isPending ? "Qo'shilmoqda" : "Qo'shish"}</Button>
-          <Button onClick={onClose}>Bekor qilish</Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 function Loading() {
-  const field = (height: string) => <><Skeleton width="30%" height="1.25rem" /><Skeleton width="100%" height={height} /></>;
   return (
-    <main className="wrap ed" aria-busy="true">
-      <div className="qlist card">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} width="100%" height="2.75rem" />)}</div>
-      <div className="card edform">{field('3rem')}{field('6rem')}{field('9rem')}{field('9rem')}</div>
-      <div className="edside"><div className="card stack"><Skeleton width="60%" height="1.25rem" /><Skeleton width="100%" height="3rem" /></div></div>
+    <main className="ed" aria-busy="true">
+      <div className="slides">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} width="100%" height="6rem" />)}</div>
+      <div className="ed__orta"><Skeleton width="100%" height="8rem" /><Skeleton width="100%" height="12rem" /></div>
+      <div className="xossa"><Skeleton width="100%" height="20rem" /></div>
     </main>
   );
 }

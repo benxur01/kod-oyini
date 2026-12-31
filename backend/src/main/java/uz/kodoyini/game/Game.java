@@ -1,5 +1,6 @@
 package uz.kodoyini.game;
 
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -29,6 +30,8 @@ public class Game {
     static final Duration IDLE = Duration.ofHours(6);
     /** Server o'chib yongach ochiq savolga kamida shuncha vaqt qoladi: butun sinf birdan qayta ulanadi, server hali sekin. */
     static final Duration RESUME = Duration.ofSeconds(20);
+    /** Avtomatik davom etishda ham: qayta ulanganlar natijani ko'rib ulgursin. */
+    static final Duration RESUME_AUTOPLAY = Duration.ofSeconds(5);
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -50,15 +53,20 @@ public class Game {
     private Instant finishedAt;
     private Instant lastActivityAt;
     private long seq;
+    @Embedded
+    private GameSettings settings;
+    /** Server shu paytda o'zi davom ettiradi. Faqat REVEAL va SCOREBOARD da, avtomatik davom etish yoqilganda. */
+    private Instant autoplayAt;
 
     protected Game() {
     }
 
-    public Game(UUID teacherId, UUID quizId, String quizTitle, String pin, Instant now) {
+    public Game(UUID teacherId, UUID quizId, String quizTitle, String pin, GameSettings settings, Instant now) {
         this.teacherId = teacherId;
         this.quizId = quizId;
         this.quizTitle = quizTitle;
         this.pin = pin;
+        this.settings = settings;
         this.status = GameStatus.LOBBY;
         this.currentIndex = -1;
         this.createdAt = now;
@@ -86,6 +94,12 @@ public class Game {
         beginCountdown(0, now);
     }
 
+    /** Test savoli: javoblardan oldin faqat matni ko'rinadi. 1-savolda avval odatdagi 3-2-1 ham sanaladi. */
+    void addReadingTime(Duration reading, Instant now) {
+        require(GameStatus.COUNTDOWN);
+        countdownEndsAt = (currentIndex == 0 ? countdownEndsAt : now).plus(reading);
+    }
+
     void openQuestion(int timeLimitSeconds, Instant now) {
         require(GameStatus.COUNTDOWN);
         status = GameStatus.QUESTION;
@@ -102,6 +116,10 @@ public class Game {
         Instant minimum = now.plus(RESUME);
         if (status == GameStatus.QUESTION && endsAt.isBefore(minimum)) {
             endsAt = minimum;
+        }
+        Instant shown = now.plus(RESUME_AUTOPLAY);
+        if (autoplayAt != null && autoplayAt.isBefore(shown)) {
+            autoplayAt = shown;
         }
     }
 
@@ -135,6 +153,26 @@ public class Game {
             }
             default -> throw new ApiException(ErrorCode.WRONG_PHASE);
         }
+    }
+
+    /**
+     * Natija yoki reyting ochildi (yoki shu paytda avtomatik davom etish almashdi).
+     *
+     * @param shown shuncha ko'rinib turadi
+     */
+    void planNext(Duration shown, Instant now) {
+        boolean waitsForNext = status == GameStatus.REVEAL || status == GameStatus.SCOREBOARD;
+        autoplayAt = settings.autoplay() && waitsForNext ? now.plus(shown) : null;
+    }
+
+    /** Lobbida hammasi, o'yin paytida faqat avtomatik davom etish almashadi: qolgani boshlanishda ishlatib bo'lingan. */
+    void changeSettings(GameSettings changed, Instant now) {
+        requireNotFinished();
+        if (status != GameStatus.LOBBY && !changed.equals(settings.withAutoplay(changed.autoplay()))) {
+            throw new ApiException(ErrorCode.WRONG_PHASE);
+        }
+        settings = changed;
+        touch(now);
     }
 
     void toPodium(Instant now) {
@@ -194,6 +232,7 @@ public class Game {
         return isIdle(now) || switch (status) {
             case COUNTDOWN -> !now.isBefore(countdownEndsAt);
             case QUESTION, GRADING -> !now.isBefore(acceptUntil());
+            case REVEAL, SCOREBOARD -> autoplayAt != null && !now.isBefore(autoplayAt);
             default -> false;
         };
     }
@@ -209,6 +248,7 @@ public class Game {
             case QUESTION -> acceptUntil();
             case GRADING -> now.isBefore(acceptUntil()) ? acceptUntil()
                     : earliest(now.plus(GRADING_RECHECK), gradingStartedAt.plus(GRADING_TIMEOUT));
+            case REVEAL, SCOREBOARD -> autoplayAt == null ? idle : autoplayAt;
             default -> idle;
         };
         return earliest(phase, idle);
@@ -225,6 +265,7 @@ public class Game {
     private void clearQuestionTimes() {
         endsAt = null;
         gradingStartedAt = null;
+        autoplayAt = null;
     }
 
     private void require(GameStatus expected) {
@@ -291,5 +332,13 @@ public class Game {
 
     public long getSeq() {
         return seq;
+    }
+
+    public GameSettings getSettings() {
+        return settings;
+    }
+
+    Instant getAutoplayAt() {
+        return autoplayAt;
     }
 }

@@ -46,8 +46,9 @@ class SolutionCheckTest {
     }
 
     private void save(String solution) {
-        when(quizzes.savedTask(any(), any(), any())).thenReturn(new SavedTask(4, new TaskContent("t", "s", "",
-                "print(x)", "1", List.of(new HiddenTest("print(x + 1)", "2")), solution, 60)));
+        when(quizzes.savedTask(any(), any(), any())).thenReturn(new SavedTask(4, TaskContent.code("t", "s", "",
+                "print(x)", "1", List.of(new HiddenTest("print(x + 1)", "2")), solution,
+                PointsMode.STANDARD, 60)));
     }
 
     private void assertRejected(UUID who, ErrorCode code) {

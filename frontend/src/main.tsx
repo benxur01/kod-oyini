@@ -6,5 +6,8 @@ import './styles/tokens.css';
 import './styles/components.css';
 import './styles/screens.css';
 import './styles/app.css';
+import './styles/tanlov.css';
+import './styles/muharrir.css';
+import './styles/sahifalar.css';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

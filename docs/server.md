@@ -268,6 +268,10 @@ git diff --name-only ESKI HEAD -- backend/src/main/resources/db/migration
   git checkout ESKI && docker compose up -d --build
   ```
 
+- **`V4__question_types.sql` istisno:** unda `NOT NULL` va `DROP CONSTRAINT` bor, lekin zaxirani tiklash shart emas. Har yangi ustunning odatdagi qiymati bor, chegara esa faqat kengaygan: undan oldingi kod shu bazada ishlaydi (sinalgan), eski o'yinlar va hisobotlar joyida. Farqi: oldingi versiya test va to'g'ri/noto'g'ri savollarini tanimaydi, ularni testsiz kod savoli qilib ko'rsatadi, javoblari bazada saqlanib turadi. Shuning uchun orqaga qaytarilgan paytda bunday savoli bor o'yinlarni boshlamang va tahrirlamang. Yangi versiyaga qaytilsa, hammasi yana odatdagidek.
+
+- **`V5__game_settings.sql` ham istisno:** unda ham `NOT NULL` bor, zaxirani tiklash shart emas. Faqat ustun va indeks qo'shiladi, har birining odatdagi qiymati bor yoki bo'sh qolishi mumkin: oldingi kod shu bazada ishlaydi (sinalgan). Farqi: oldingi versiya xona sozlamalarini bilmaydi. Orqaga qaytarilgan paytda ochiq turgan o'yinda savol matni telefonda yana ko'rinadi, taxallusni o'quvchi o'zi yozadi va avtomatik davom etish to'xtaydi (o'qituvchi tugma bilan davom ettiradi). Aralashtirilgan tartib joyida qoladi.
+
 Ishonchingiz komil bo'lmasa, ikkinchi yo'lni avval sinov serverida bajarib ko'ring. Bazadagi migratsiyalarni qo'lda o'zgartirmang. Keyin yangi versiyaga qaytish: `git checkout main && git pull`.
 
 ## 9. Sinov serveri

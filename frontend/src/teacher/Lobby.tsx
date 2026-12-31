@@ -1,14 +1,17 @@
 import { create as createQr } from 'qrcode';
 import { useMemo, useState } from 'react';
 import type { HostPlayer } from '../api/types';
+import { pinText } from '../lib/format';
 import { Button } from '../ui/controls';
 import { Badge, PinDisplay, Sticker } from '../ui/display';
 import { Icon, Spinner } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { useOnline } from '../ui/surface';
+import { useFullscreen } from '../ui/useFullscreen';
 import { teacherApi } from './api';
 import type { StageProps } from './GamePage';
 import { LockButton } from './PlayersDialog';
+import { SettingsPanel } from './SettingsPanel';
 import { SoundButton, Stage } from './Stage';
 
 const MANY = 30;
@@ -17,14 +20,18 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
   const [kicking, setKicking] = useState<HostPlayer | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [warning, setWarning] = useState(false);
+  const [setting, setSetting] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const players = state.host?.players ?? [];
-  const { locked, gameId, pin } = state;
+  const { locked, gameId, pin, hasCode } = state;
   const { busy, failure, run, send } = controls;
   const many = players.length > MANY;
   const judgeWorking = state.host?.judgeWorking ?? true;
   // O'qituvchi saytni localhost dan ochgan bo'lishi mumkin: telefonlarga kerakli manzilni server biladi.
   const address = state.host?.joinAddress ?? location.origin;
-  const link = `${address}/?${new URLSearchParams({ pin, kod: state.host?.joinCode ?? '' })}`;
+  const site = address.replace(/^https?:\/\//, '');
+  // Taxallusni sayt bersa, telefon uni so'ramasin: buni havolaning o'zi aytadi, qoidani esa baribir server qo'llaydi.
+  const link = `${address}/?${new URLSearchParams({ pin, kod: state.host?.joinCode ?? '', ...(state.host?.settings.giveNicknames && { ism: 'sayt' }) })}`;
 
   const kick = async (player: HostPlayer) => {
     setKicking(null);
@@ -38,36 +45,40 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
   return (
     <>
       <Stage background="lime" className={`lobby ${many ? 'lobby--kop' : ''}`} failure={failure}
-        head={<>
-          <div className="lobby__pin">
-            <p className="h2">Telefonda oching: <span className="lobby__url">{address.replace(/^https?:\/\//, '')}</span></p><PinDisplay pin={pin} />
-          </div>
-          <QrCard text={link} />
-        </>}
-        foot={<>
-          <LockButton state={state} controls={controls} />
-          <SoundButton />
+        head={<p className="h2">Telefonda oching: <span className="lobby__url">{site}</span></p>}
+        actions={<>
           <Button kind="link" onClick={() => setCancelling(true)}>Bekor qilish</Button>
-          <div className="stage__cta">
-            <Button kind="primary" big icon="play" network busy={busy === 'start'} disabled={!players.length}
-              onClick={() => judgeWorking ? void send('start') : setWarning(true)}>O'yinni boshlash</Button>
-          </div>
+          <FullscreenButton />
+          <SoundButton />
+          <Button icon="gear" compact onClick={() => setSetting(true)}>Xona sozlamalari</Button>
+          <LockButton state={state} controls={controls} />
+          <Button kind="primary" iconEnd="right" network busy={busy === 'start'} disabled={!players.length}
+            onClick={() => judgeWorking ? void send('start') : setWarning(true)}>O'yinni boshlash</Button>
         </>}>
+        <div className="lobby__top"><div className="lobby__pin"><PinDisplay pin={pin} /></div><QrCard text={link} onOpen={() => setScanning(true)} /></div>
         <div className="row row--between lobby__info">
           <h1 className="h2" aria-live="polite">{players.length ? `${players.length} o'quvchi kirdi` : 'Hali hech kim kirmadi'}</h1>
           <div className="row">
             {locked ? <Sticker color="coral" icon="lock">Xona qulflangan, yangi o'quvchi kira olmaydi</Sticker>
-              : players.some(player => !player.ready) && <p className="row small strong"><Spinner />Shu belgi bor o'quvchida Python hali yuklanmoqda</p>}
-            {judgeWorking ? <Badge tone="ok" icon="check">Tekshiruvchi ishlayapti</Badge>
-              : <Sticker color="coral" icon="warn">Kod tekshiruvchi ishlamayapti</Sticker>}
+              : hasCode && players.some(player => !player.ready) && <p className="row small strong"><Spinner />Shu belgi bor o'quvchida Python hali yuklanmoqda</p>}
+            {/* Kod savoli bo'lmasa tekshiruvchining ham, Pythonning ham o'yinga aloqasi yo'q */}
+            {hasCode && (judgeWorking ? <Badge tone="ok" icon="check">Tekshiruvchi ishlayapti</Badge>
+              : <Sticker color="coral" icon="warn">Kod tekshiruvchi ishlamayapti</Sticker>)}
           </div>
         </div>
         {players.length ? (
           <div className={`chips ${many ? 'chips--many' : ''}`}>
-            {players.map(player => <PlayerChip key={player.id} player={player} onKick={() => setKicking(player)} />)}
+            {players.map(player => <PlayerChip key={player.id} player={player} ready={player.ready || !hasCode} onKick={() => setKicking(player)} />)}
           </div>
         ) : <p className="lead">PIN kodni kiriting yoki QR kodni skaner qiling. Ismlar shu yerda chiqadi.</p>}
       </Stage>
+      {setting && <SettingsPanel state={state} controls={controls} onClose={() => setSetting(false)} />}
+      {scanning && (
+        <Modal title={`${site}, PIN ${pinText(pin)}`} className="modal--qr" dismissable onClose={() => setScanning(false)}>
+          <QrCode text={link} />
+          <div className="modal__acts"><Button onClick={() => setScanning(false)}>Yopish</Button></div>
+        </Modal>
+      )}
       {kicking && (
         <Modal title={`${kicking.nickname} chiqarilsinmi?`} text="U o'yindan chiqadi. Boshqa taxallus bilan yana kirishi mumkin." onClose={() => setKicking(null)}>
           <div className="modal__acts">
@@ -94,28 +105,33 @@ export function Lobby({ state, controls, onLeave }: StageProps) {
   );
 }
 
-function PlayerChip({ player, onKick }: { player: HostPlayer; onKick(): void }) {
+function PlayerChip({ player, ready, onKick }: { player: HostPlayer; ready: boolean; onKick(): void }) {
   const online = useOnline();
   return (
-    <button type="button" className={`chip ${player.ready ? '' : 'chip--wait'}`} disabled={!online} onClick={onKick}
-      aria-label={`${player.nickname}, ${player.ready ? 'tayyor' : 'Python yuklanmoqda'}. Chiqarish`}>
-      {!player.ready && <span className="chip__state"><Spinner /></span>}<span>{player.nickname}</span><Icon name="x" className="icon--kick" />
+    <button type="button" className={`chip ${ready ? '' : 'chip--wait'}`} disabled={!online} onClick={onKick}
+      aria-label={`${player.nickname}, ${ready ? 'tayyor' : 'Python yuklanmoqda'}. Chiqarish`}>
+      {!ready && <span className="chip__state"><Spinner /></span>}<span>{player.nickname}</span><Icon name="x" className="icon--kick" />
     </button>
   );
 }
 
-function QrCard({ text }: { text: string }) {
+function FullscreenButton() {
+  const { supported, active, toggle } = useFullscreen();
+  return supported && <Button icon={active ? 'shrink' : 'expand'} compact onClick={toggle}>{active ? 'Butun ekrandan chiqish' : 'Butun ekran'}</Button>;
+}
+
+function QrCode({ text }: { text: string }) {
   const { size, path } = useMemo(() => {
     const { modules } = createQr(text, { errorCorrectionLevel: 'M' });
     let path = '';
     modules.data.forEach((dark, i) => { if (dark) path += `M${i % modules.size} ${Math.floor(i / modules.size)}h1v1h-1z`; });
     return { size: modules.size, path };
   }, [text]);
-  return (
-    <figure className="card qr">
-      {/* Atrofida oq hoshiya bo'lmasa ayrim telefonlar o'qiy olmaydi */}
-      <svg viewBox={`-2 -2 ${size + 4} ${size + 4}`} shapeRendering="crispEdges" role="img" aria-label="O'yinga kirish uchun QR kod"><path d={path} /></svg>
-      <figcaption>Skaner qiling</figcaption>
-    </figure>
-  );
+  // Atrofida oq hoshiya bo'lmasa ayrim telefonlar o'qiy olmaydi
+  return <svg viewBox={`-2 -2 ${size + 4} ${size + 4}`} shapeRendering="crispEdges" role="img" aria-label="O'yinga kirish uchun QR kod"><path d={path} /></svg>;
+}
+
+/** Bosilsa kattalashadi: orqa qatordan ham skaner qilinsin. */
+function QrCard({ text, onOpen }: { text: string; onOpen(): void }) {
+  return <button type="button" className="card qr" title="Kattalashtirish" onClick={onOpen}><QrCode text={text} /><span>Skaner qiling</span></button>;
 }

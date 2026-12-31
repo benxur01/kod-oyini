@@ -13,13 +13,15 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   network?: boolean;
   big?: boolean;
   block?: boolean;
+  /** Faqat belgi ko'rinadi, matn ekran o'qigichga va sichqoncha ustida chiqadi */
+  compact?: boolean;
 }
 
 export function Button({ children, kind = 'secondary', icon, iconEnd, busy = false, network = false, big = false,
-  block = false, className = '', type = 'button', disabled = false, onClick, ...rest }: ButtonProps) {
+  block = false, compact = false, className = '', type = 'button', disabled = false, onClick, ...rest }: ButtonProps) {
   const online = useOnline();
   const look = kind === 'link' ? 'link'
-    : `btn btn--${kind}${big ? ' btn--big' : ''}${block ? ' btn--block' : ''}`;
+    : `btn btn--${kind}${big ? ' btn--big' : ''}${block ? ' btn--block' : ''}${compact ? ' btn--icon' : ''}`;
   return (
     <button
       {...rest}
@@ -28,13 +30,14 @@ export function Button({ children, kind = 'secondary', icon, iconEnd, busy = fal
       disabled={disabled || (network && !online)}
       aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      title={compact && typeof children === 'string' ? children : undefined}
       onClick={event => {
         if (busy) event.preventDefault();
         else onClick?.(event);
       }}
     >
       {busy ? <Spinner /> : icon && <Icon name={icon} />}
-      <span>{children}</span>
+      <span className={compact ? 'sr' : undefined}>{children}</span>
       {iconEnd && !busy && <Icon name={iconEnd} />}
     </button>
   );

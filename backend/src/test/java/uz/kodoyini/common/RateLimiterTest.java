@@ -185,6 +185,19 @@ class RateLimiterTest {
         assertThatCode(() -> limiter.onAuthRequest("1.1.1.1")).doesNotThrowAnyException();
     }
 
+    /** Bir maktabda bir necha sinf birdan ochsa ham yetadi, kirishga esa ta'sir qilmaydi. */
+    @Test
+    void openCatalogHasItsOwnLimit() {
+        for (int i = 0; i < 300; i++) {
+            limiter.onCatalog("1.1.1.1");
+        }
+
+        assertLimited(() -> limiter.onCatalog("1.1.1.1"), 60);
+        assertThatCode(() -> limiter.onCatalog("2.2.2.2")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.onAuthRequest("1.1.1.1")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.onJoin("1.1.1.1")).doesNotThrowAnyException();
+    }
+
     @Test
     void playersAreLimitedOneByOne() {
         UUID player = UUID.randomUUID();

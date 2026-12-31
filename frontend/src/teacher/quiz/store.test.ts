@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, NetworkError } from '../../api/http';
-import type { CheckResult, Task, TaskInput } from '../../api/types';
+import type { CheckResult, Task, TaskInput, TaskType } from '../../api/types';
 import { safeStorage } from '../../lib/storage';
 import { clearDrafts, draftsOf, hasDrafts } from './drafts';
-import { isOutdated, QuizEditor, type Question, type TasksApi } from './store';
+import { DEFAULT_TITLE, isOutdated, QuizEditor, type Question, type TasksApi } from './store';
 
 const input = (over: Partial<TaskInput> = {}): TaskInput => ({
-  title: 'Bank', statement: 'Shart', starterCode: '', sampleCheck: 'print(1)', sampleOutput: '1', hiddenTests: [], solution: 'x = 1',
+  type: 'CODE', points: 'STANDARD', codeBlock: '', answers: [], title: 'Bank', statement: 'Shart', starterCode: '', sampleCheck: 'print(1)', sampleOutput: '1', hiddenTests: [], solution: 'x = 1',
   timeLimitSeconds: 60, ...over,
 });
 
@@ -24,6 +24,8 @@ class FakeServer implements TasksApi {
   /** Bo'lsa, so'rovlar shu va'dani kutadi */
   gate: Promise<void> | null = null;
   private next = 1;
+  title = 'Klass';
+  description = '';
 
   constructor(...inputs: TaskInput[]) {
     this.tasks = inputs.map(each => this.make(each));
@@ -52,7 +54,7 @@ class FakeServer implements TasksApi {
     return task;
   }
 
-  load = async () => structuredClone({ id: 'q', title: 'Klass', updatedAt: '2026-12-29T09:32:00Z', tasks: this.tasks });
+  load = async () => structuredClone({ id: 'q', title: this.title, description: this.description, updatedAt: '2026-12-29T09:32:00Z', tasks: this.tasks });
   create = (each: TaskInput) => this.answer(`create ${each.title}`, () => {
     const task = this.make(each);
     this.tasks.push(task);
@@ -76,6 +78,10 @@ class FakeServer implements TasksApi {
     this.tasks.push(...added);
     return added;
   });
+  describe = (title: string, description: string) => this.answer(`describe ${title}`, () => {
+    Object.assign(this, { title, description });
+    return { id: 'q', title, description, updatedAt: '2026-12-29T09:33:00Z', tasks: [] };
+  });
   check = (id: string) => this.answer(`check ${id}`, (): CheckResult =>
     ({ status: 'GRADED', passed: 1, total: 1, taskVersion: this.find(id).version, tests: [] }));
 }
@@ -94,6 +100,7 @@ async function open(server: FakeServer): Promise<QuizEditor> {
 }
 
 const question = (editor: QuizEditor, index = 0): Question => editor.getState().questions[index]!;
+const add = (editor: QuizEditor, type: TaskType = 'CODE') => editor.add(type)!;
 const titles = (editor: QuizEditor) => editor.getState().questions.map(each => each.fields.title);
 
 beforeEach(() => {
@@ -277,8 +284,7 @@ describe('yangi savol', () => {
   it("majburiy maydonlar to'lguncha qoralama, keyin bir marta qo'shiladi", async () => {
     const server = new FakeServer(input());
     const editor = await open(server);
-    const key = editor.add();
-    expect(editor.add()).toBe(key);
+    const key = add(editor);
     expect(editor.hasUnsaved()).toBe(false);
     editor.edit(key, { title: 'Yangi', statement: 'Shart' });
     await settle(5_000);
@@ -303,7 +309,7 @@ describe('yangi savol', () => {
     const server = new FakeServer();
     const editor = await open(server);
     server.loseAnswers = 1;
-    const key = editor.add();
+    const key = add(editor);
     editor.edit(key, filled());
     await settle(1_000);
     expect(question(editor).status).toBe('failed');
@@ -317,7 +323,7 @@ describe('yangi savol', () => {
     const server = new FakeServer();
     const editor = await open(server);
     server.failures.push(new ApiError(400, 'VALIDATION', '', { title: "O'yinda ko'pi bilan 50 ta savol bo'lishi mumkin." }));
-    const key = editor.add();
+    const key = add(editor);
     editor.edit(key, filled());
     await settle(1_000);
     expect(question(editor)).toMatchObject({ status: 'invalid', refused: { title: "O'yinda ko'pi bilan 50 ta savol bo'lishi mumkin." } });
@@ -331,7 +337,7 @@ describe('saqlanmay qolgan matn', () => {
   it("qoralama qaytib chiqadi", async () => {
     const server = new FakeServer(input());
     const before = await open(server);
-    before.edit(before.add(), { title: 'Yarim savol' });
+    before.edit(add(before), { title: 'Yarim savol' });
     crash(before);
     const after = await open(server);
     expect(titles(after)).toEqual(['Bank', 'Yarim savol']);
@@ -342,7 +348,7 @@ describe('saqlanmay qolgan matn', () => {
   it("to'lgan qoralama o'zi qo'shiladi, qo'shilgani esa takrorlanmaydi", async () => {
     const server = new FakeServer();
     const before = await open(server);
-    before.edit(before.add(), filled('Tayyor'));
+    before.edit(add(before), filled('Tayyor'));
     crash(before);
     const stored = Object.entries(localStorage);
     await open(server);
@@ -435,12 +441,15 @@ describe("tartib, o'chirish, import", () => {
     expect(editor.getState().order).toBe('saved');
   });
 
-  it("tartib yo'ldagi qo'shishni kutadi, qoralama surilmaydi", async () => {
+  it("tartib yo'ldagi qo'shishni kutadi, qoralama ham suriladi, lekin so'rov ketmaydi", async () => {
     const server = three();
     const editor = await open(server);
-    const key = editor.add();
+    const key = add(editor);
     editor.move(key, 0);
-    expect(titles(editor)).toEqual(['A', 'B', 'C', '']);
+    expect(titles(editor)).toEqual(['', 'A', 'B', 'C']);
+    await settle(1_000);
+    expect(server.log).toEqual([]);
+    editor.move(key, 3);
     editor.edit(key, filled('D'));
     editor.move('t3', 0);
     await editor.flush();
@@ -479,11 +488,11 @@ describe("tartib, o'chirish, import", () => {
     expect(titles(editor)).toEqual(['A', 'B', 'C']);
   });
 
-  it("import qilinganlar qoralamadan oldin turadi", async () => {
+  it("import qilinganlar oxirida turadi, qoralamaning o'rni o'zgarmaydi", async () => {
     const editor = await open(new FakeServer(input({ title: 'A' })));
-    editor.edit(editor.add(), { title: 'Qoralama' });
+    editor.edit(add(editor), { title: 'Qoralama' });
     await editor.importTasks(['x', 'y']);
-    expect(titles(editor)).toEqual(['A', 'x', 'y', 'Qoralama']);
+    expect(titles(editor)).toEqual(['A', 'Qoralama', 'x', 'y']);
   });
 });
 
@@ -541,4 +550,226 @@ it("ochilmasa sababi ajratiladi", async () => {
   expect((await open(server)).getState().phase).toBe('missing');
   server.load = () => Promise.reject(new NetworkError());
   expect((await open(server)).getState().phase).toBe('failed');
+});
+
+const quizFields = (statement: string): Partial<Question['fields']> =>
+  ({ statement, answers: [{ text: 'a', correct: false }, { text: 'b', correct: true }, { text: '', correct: false }, { text: '', correct: false }] });
+
+describe("savollarning o'rni", () => {
+  const two = () => new FakeServer(input({ title: 'A' }), input({ title: 'B' }));
+
+  it("o'rtadagi qoralama to'lgach o'rnida qoladi: server oxiriga qo'shadi, keyin tartib ketadi", async () => {
+    const server = two();
+    const editor = await open(server);
+    const key = add(editor, 'QUIZ');
+    editor.move(key, 1);
+    editor.edit(key, quizFields('Qaysi?'));
+    await settle(2_000);
+    expect(server.log).toEqual(['create ', 'order t1,t3,t2']);
+    expect(server.tasks.map(task => task.id)).toEqual(['t1', 't3', 't2']);
+    expect(editor.hasUnsaved()).toBe(false);
+  });
+
+  it("chala savollar sahifa qayta ochilganda ham o'z o'rnida chiqadi", async () => {
+    const server = two();
+    const before = await open(server);
+    const first = add(before);
+    before.edit(first, { title: 'Birinchi' });
+    before.move(first, 0);
+    const last = add(before);
+    before.edit(last, { title: 'Oxirgi' });
+    before.move('t2', 1);
+    await settle(1_000);
+    before.stop();
+    expect(titles(await open(server))).toEqual(['Birinchi', 'B', 'A', 'Oxirgi']);
+  });
+
+  it('50 tadan oshmaydi', async () => {
+    const editor = await open(new FakeServer());
+    for (let i = 0; i < 50; i++) add(editor, 'QUIZ');
+    expect(editor.add('QUIZ')).toBeNull();
+    expect(editor.duplicate(question(editor).key)).toBeNull();
+  });
+});
+
+describe('nusxa', () => {
+  it("to'liq savolning nusxasi aslidan keyin turadi va saqlanadi", async () => {
+    const server = new FakeServer(input({ title: 'A', hiddenTests: [{ check: 'x', output: '1' }] }), input({ title: 'B' }));
+    const editor = await open(server);
+    const copy = editor.duplicate('t1')!;
+    expect(titles(editor)).toEqual(['A', 'A', 'B']);
+    editor.edit(copy, { hiddenTests: [] });
+    expect(question(editor).fields.hiddenTests).toHaveLength(1);
+    await editor.flush();
+    expect(server.tasks.map(task => [task.id, task.title, task.hiddenTests.length])).toEqual([['t1', 'A', 1], ['t3', 'A', 0], ['t2', 'B', 0]]);
+  });
+
+  it("saqlanishga ulgurmagan nusxa asli bilan bir xil bo'lsa ham yo'qolmaydi, qo'shilgani takrorlanmaydi", async () => {
+    const server = new FakeServer(input({ title: 'A' }));
+    const before = await open(server);
+    before.duplicate('t1');
+    before.stop();
+    const stored = Object.entries(localStorage) as [string, string][];
+    const after = await open(server);
+    expect(titles(after)).toEqual(['A', 'A']);
+    await settle(1_000);
+    expect(server.tasks).toHaveLength(2);
+    stored.forEach(([key, value]) => localStorage.setItem(key, value));
+    const again = await open(server);
+    await settle(5_000);
+    expect(titles(again)).toEqual(['A', 'A']);
+    expect(server.tasks).toHaveLength(2);
+  });
+
+  it('chala savolning nusxasi ham qoralama', async () => {
+    const server = new FakeServer();
+    const editor = await open(server);
+    const key = add(editor, 'QUIZ');
+    editor.edit(key, { statement: 'Chala' });
+    editor.duplicate(key);
+    await settle(5_000);
+    expect(editor.getState().questions.map(each => [each.fields.statement, each.status])).toEqual([['Chala', 'draft'], ['Chala', 'draft']]);
+    expect(server.log).toEqual([]);
+  });
+});
+
+it("vaqtni hammaga qo'llash: test savollari alohida, kod savollari alohida", async () => {
+  const quiz = input({ type: 'QUIZ', title: '', statement: 'q', answers: [{ text: 'a', correct: true }, { text: 'b', correct: false }], sampleCheck: '', sampleOutput: '', solution: '', timeLimitSeconds: 20 });
+  const server = new FakeServer(quiz, input(), { ...quiz, type: 'TRUE_FALSE' }, { ...quiz, timeLimitSeconds: 45 });
+  const editor = await open(server);
+  editor.edit('t1', { timeLimitSeconds: 45 });
+  expect(editor.applyTime('t1')).toBe(1);
+  await editor.flush();
+  expect(server.tasks.map(task => task.timeLimitSeconds)).toEqual([45, 60, 45, 45]);
+  expect(editor.applyTime('t2')).toBe(0);
+});
+
+it("turi almashsa kod maydonlari qayta yasaladi, chala qolsa serverdagi eski nusxa o'zgarmaydi", async () => {
+  const server = new FakeServer(input());
+  const editor = await open(server);
+  editor.changeType('t1', 'QUIZ');
+  await settle(5_000);
+  expect(question(editor)).toMatchObject({ status: 'invalid', revision: 1, fields: { type: 'QUIZ', statement: 'Shart' } });
+  expect(editor.incomplete()).toMatchObject([{ index: 0, reasons: ['Kamida ikkita javob yozilishi kerak', "To'g'ri javob belgilanmagan"] }]);
+  expect(server.log).toEqual([]);
+  expect(server.tasks[0]!.type).toBe('CODE');
+  expect(drafts().all()[0]?.fields.type).toBe('QUIZ');
+});
+
+it("eski versiyada saqlangan qoralama kod savoli bo'lib ochiladi", async () => {
+  const { type: _type, points: _points, codeBlock: _code, answers: _answers, ...old } = input({ title: 'Eski', sampleCheck: '' });
+  localStorage.setItem('kod-oyini:muharrir:q:yangi-1', JSON.stringify({ key: 'yangi-1', id: null, version: 0, fields: old, at: '2026-12-30T10:00:00Z' }));
+  const editor = await open(new FakeServer());
+  expect(question(editor).fields).toMatchObject({ type: 'CODE', points: 'STANDARD', title: 'Eski', answers: [] });
+});
+
+describe("yangi o'yin", () => {
+  /** Serverda hali yo'q */
+  const blank = () => {
+    const server = new FakeServer();
+    server.title = DEFAULT_TITLE;
+    const load = server.load;
+    let made = false;
+    return Object.assign(server, {
+      load: async () => made ? load() : { id: '', title: DEFAULT_TITLE, description: '', updatedAt: '', tasks: [] },
+      begin: async (title: string, description: string) => {
+        server.log.push(`begin ${title}`);
+        const failure = server.failures.shift();
+        if (failure) throw failure;
+        made = true;
+        Object.assign(server, { title, description });
+        return load();
+      },
+    });
+  };
+  const fresh = () => draftsOf(store, 'yangi');
+  const openNew = async (server: TasksApi) => {
+    const editor = new QuizEditor(server, fresh());
+    editors.push(editor);
+    editor.start();
+    await settle();
+    return editor;
+  };
+
+  it("bitta bo'sh test savoli bilan ochiladi, tegilmasa serverga hech narsa bormaydi", async () => {
+    const server = blank();
+    const editor = await openNew(server);
+    expect(question(editor)).toMatchObject({ status: 'draft', fields: { type: 'QUIZ' } });
+    await settle(60_000);
+    expect(server.log).toEqual([]);
+    expect(editor.hasUnsaved()).toBe(false);
+    expect(localStorage.length).toBe(0);
+    expect(editor.incomplete()[0]?.reasons).toContain('Savol yozilmagan');
+  });
+
+  it("birinchi harfda bir marta yaratiladi, qoralama endi shu o'yinniki", async () => {
+    const server = blank();
+    const editor = await openNew(server);
+    const { key } = question(editor);
+    editor.edit(key, { statement: 'Q' });
+    editor.edit(key, { statement: 'Qa' });
+    await settle(5_000);
+    expect(server.log).toEqual(["begin Nomsiz o'yin"]);
+    expect(editor.getState().quizId).toBe('q');
+    expect(fresh().all()).toEqual([]);
+    expect(drafts().all()[0]?.fields.statement).toBe('Qa');
+    editor.edit(key, quizFields('Qaysi?'));
+    await settle(1_000);
+    expect(server.log).toEqual(["begin Nomsiz o'yin", 'create ']);
+    expect(editor.isAbandoned()).toBe(false);
+  });
+
+  it("yaratilmasa yozilgani brauzerda qoladi, internet qaytsa davom etadi", async () => {
+    const server = blank();
+    server.failures.push(new NetworkError());
+    const editor = await openNew(server);
+    editor.edit(question(editor).key, { statement: 'Chala' });
+    await settle();
+    expect(editor.getState()).toMatchObject({ beginFailed: true, quizId: null });
+    expect(fresh().all()).toHaveLength(1);
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(editor.getState()).toMatchObject({ beginFailed: false, quizId: 'q' });
+  });
+
+  it("yaratilmasdan yopilgan sahifadagi yozuv keyingi yangi o'yinda chiqadi", async () => {
+    const server = blank();
+    server.failures.push(new NetworkError());
+    const before = await openNew(server);
+    before.edit(question(before).key, { statement: 'Chala' });
+    await settle();
+    before.stop();
+    const after = await openNew(blank());
+    expect(after.getState().questions.map(each => each.fields.statement)).toEqual(['Chala']);
+  });
+
+  it("nom berilsa o'yin shu nom bilan yaratiladi, keyin o'zgartiriladi", async () => {
+    const server = blank();
+    const editor = await openNew(server);
+    await editor.describe('Vorislik', '8-sinf');
+    await editor.describe('Meros', '8-sinf');
+    expect(server.log).toEqual(['begin Vorislik', 'describe Meros']);
+    expect(editor.getState()).toMatchObject({ title: 'Meros', description: '8-sinf' });
+    expect(editor.isAbandoned()).toBe(false);
+  });
+
+  it("yozib, hammasi o'chirilsa tashlandiq hisoblanadi", async () => {
+    const editor = await openNew(blank());
+    const { key } = question(editor);
+    editor.edit(key, { statement: 'Q' });
+    await settle();
+    expect(editor.isAbandoned()).toBe(false);
+    editor.edit(key, { statement: '' });
+    expect(editor.isAbandoned()).toBe(true);
+    await editor.importTasks(['x']);
+    expect(titles(editor)).toEqual(['x']);
+    expect(editor.isAbandoned()).toBe(false);
+  });
+
+  it("chegaradan oshsa sababi ko'rinadi", async () => {
+    const server = blank();
+    server.failures.push(new ApiError(409, 'TOO_MANY_QUIZZES', "Hisobingizda 200 ta o'yin bor."));
+    const editor = await openNew(server);
+    await expect(editor.describe('Meros', '')).rejects.toMatchObject({ code: 'TOO_MANY_QUIZZES' });
+  });
 });

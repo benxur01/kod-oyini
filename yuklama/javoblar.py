@@ -206,6 +206,12 @@ LOOPS = ["while True:\n    pass\n", "n = 1\nwhile n > 0:\n    n += 1\nprint(n)\n
          "def hisob():\n    i = 0\n    while i < 10:\n        i = i\nhisob()\n"]
 TASKS = list(ANSWERS)
 
+# Test savoli: kod o'rnida "javob:<raqam>", baho 1 testdan 0 yoki 1. 2 baravar ball: hisob ham tekshiriladi.
+TEST = "test"
+TEST_TASK = {"type": "QUIZ", "points": "DOUBLE", "statement": "Bu kod nima chiqaradi?", "codeBlock": "x = {1: 'a'}\nprint(type(x))",
+             "answers": [{"text": t, "correct": t == "dict"} for t in ("list", "tuple", "dict", "set")]}
+CHOICES = {f"javob:{i}": int(a["correct"]) for i, a in enumerate(TEST_TASK["answers"])}
+
 
 def _output(code):
     with tempfile.TemporaryDirectory() as folder:

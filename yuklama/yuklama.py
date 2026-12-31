@@ -41,6 +41,7 @@ def arguments():
     add("--xonalar", type=int, default=5)
     add("--oquvchilar", type=int, default=30, help="har xonada")
     add("--savollar", type=int, default=6)
+    add("--testlar", type=int, default=1, help="shulardan nechtasi test savoli (4-savoldan boshlab), qolgani kod")
     add("--vaqt", type=int, default=25, help="har savolga soniya, kamida 20")
     add("--kirish", type=float, default=20, help="hamma o'quvchi shuncha soniyada kiradi")
     add("--uzilishlar", default="hammasi", help=f"hammasi, yoq yoki vergul bilan: {','.join(KINDS)}")
@@ -56,6 +57,8 @@ def arguments():
         else tuple(config["uzilishlar"].split(","))
     if set(chosen) - set(KINDS):
         parser.error(f"noma'lum uzilish: {set(chosen) - set(KINDS)}")
+    if not 0 <= config["testlar"] <= config["savollar"]:
+        parser.error("--testlar 0 dan --savollar gacha bo'lsin")
     config["uzilishlar"] = () if config["zarba"] else chosen
     return config
 
@@ -286,7 +289,8 @@ def leftovers(watch):
 
 def report(config, rooms, failures, stats, chaos, watch, slowest, log, data):
     library = {t["id"]: t for t in _library()}
-    expected = {i: javoblar.expected(library[i]) for i in {x for r in rooms for x in r["libraryIds"]}}
+    expected = {i: javoblar.expected(library[i]) for i in {x for r in rooms for x in r["libraryIds"]} - {javoblar.TEST}}
+    expected[javoblar.TEST] = (javoblar.CHOICES, 1)
     problems, count = list(failures), collections.Counter()
     outages = backend_outages(chaos)
     for room in rooms:

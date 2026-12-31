@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -30,7 +31,9 @@ import uz.kodoyini.game.GameDtos.GamePage;
 import uz.kodoyini.game.GameDtos.JoinRequest;
 import uz.kodoyini.game.GameDtos.JoinResponse;
 import uz.kodoyini.game.GameDtos.LockRequest;
+import uz.kodoyini.game.GameDtos.PinInfo;
 import uz.kodoyini.game.GameDtos.RemovePlayers;
+import uz.kodoyini.game.GameDtos.SettingsInput;
 import uz.kodoyini.game.GameDtos.StateResponse;
 import uz.kodoyini.judge.Judge;
 
@@ -58,7 +61,7 @@ class GameController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     CreatedGame create(@TeacherId UUID teacherId, @Valid @RequestBody CreateGame body) {
-        return games.create(teacherId, body.quizId());
+        return games.create(teacherId, body.quizId(), body.settingsOrDefault());
     }
 
     /** @param state "open", "finished" yoki berilmasa ikkalasi */
@@ -72,11 +75,12 @@ class GameController {
         return games.list(teacherId, state, quizId, page, size);
     }
 
-    /** O'quvchi taxallus yozishidan oldin: shu PIN bilan kirish mumkinmi. */
+    /** O'quvchi taxallus yozishidan oldin: shu PIN bilan kirish mumkinmi. Tana faqat taxallusni sayt bersa. */
     @GetMapping("/pin/{pin}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void checkPin(@PathVariable String pin, @RequestParam(required = false) String code, HttpServletRequest request) {
-        games.checkPin(pin, code, clientIp.of(request));
+    ResponseEntity<PinInfo> checkPin(@PathVariable String pin, @RequestParam(required = false) String code,
+            HttpServletRequest request) {
+        return games.checkPin(pin, code, clientIp.of(request)) ? ResponseEntity.ok(new PinInfo(true))
+                : ResponseEntity.noContent().build();
     }
 
     @PostMapping("/join")
@@ -122,6 +126,13 @@ class GameController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void lock(@TeacherId UUID teacherId, @PathVariable UUID id, @Valid @RequestBody LockRequest body) {
         games.setLocked(teacherId, id, body.locked());
+    }
+
+    /** Lobbida hammasi, o'yin paytida faqat avtomatik davom etish almashadi. */
+    @PutMapping("/{id}/settings")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changeSettings(@TeacherId UUID teacherId, @PathVariable UUID id, @Valid @RequestBody SettingsInput body) {
+        games.changeSettings(teacherId, id, body.toSettings());
     }
 
     @DeleteMapping("/{id}/players/{playerId}")

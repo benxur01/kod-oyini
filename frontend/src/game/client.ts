@@ -131,7 +131,8 @@ export class GameClient {
     if (!state || gap || this.lastFailed || !this.connected) return RETRY;
     const now = this.clock.now();
     const overdue = (state.status === 'COUNTDOWN' && state.startsAt !== null && now > state.startsAt + OVERDUE)
-      || (state.status === 'QUESTION' && state.endsAt !== null && now > state.endsAt + GRACE + OVERDUE);
+      || (state.status === 'QUESTION' && state.endsAt !== null && now > state.endsAt + GRACE + OVERDUE)
+      || (state.host?.nextAt != null && now > state.host.nextAt + OVERDUE);
     return overdue ? RETRY : this.options.recheckEvery;
   }
 

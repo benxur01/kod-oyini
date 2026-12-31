@@ -51,7 +51,8 @@ class GameFlowIT extends IntegrationTest {
         JsonNode countdown = aliStomp.awaitEvent("COUNTDOWN", 1);
         assertThat(countdown.get("index").asInt()).isZero();
         assertThat(countdown.get("total").asInt()).isEqualTo(2);
-        assertThat(state(id, ali).get("task").propertyNames()).containsExactly("title");
+        assertThat(state(id, ali).get("task").propertyNames())
+                .containsExactlyInAnyOrder("type", "points", "title");
         String first = openQuestion(teacher, id);
         JsonNode question = aliStomp.awaitEvent("QUESTION", 1);
         assertThat(question.get("task").get("id").asString()).isEqualTo(first);

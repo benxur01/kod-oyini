@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { AuthResponse, Teacher } from './types';
 import { ApiError, hasCode, request as defaultRequest, type Request, type RequestOptions } from './http';
 import { storage, type KeyValue } from '../lib/storage';
@@ -41,6 +42,12 @@ export class Session {
   };
 
   readonly getTeacher = (): State => this.teacher;
+
+  /**
+   * So'rov yubormasdan taxmin: menyuda "Kirish" yoki "Chiqish" turishini tanlash uchun, huquq bermaydi. Cookie eskirgan
+   * bo'lsa ham zarari yo'q: o'qituvchi sahifasi bosilganda tiklash rad etiladi va kirish sahifasi ochiladi.
+   */
+  readonly seemsSignedIn = (): boolean => this.teacher === undefined ? this.deps.storage.getItem(HINT) !== null : this.teacher !== null;
 
   /** Sahifa ochilganda: cookie bo'lsa sessiyani tiklaydi. Tarmoq xatosi tashlanadi, holat noma'lumligicha qoladi. */
   async restore(): Promise<void> {
@@ -123,9 +130,11 @@ export class Session {
   }
 }
 
-export const createSession = () => new Session({
+export const session = new Session({
   request: defaultRequest,
   storage,
   locks: navigator.locks,
   now: Date.now,
 });
+
+export const useTeacher = () => useSyncExternalStore(session.subscribe, session.getTeacher);

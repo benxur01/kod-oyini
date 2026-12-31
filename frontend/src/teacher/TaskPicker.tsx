@@ -2,25 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { messageOf } from '../api/http';
 import type { LibraryTask } from '../api/types';
+import { byLesson, type Lesson } from '../lib/lessons';
 import { Button } from '../ui/controls';
 import { EmptyState } from '../ui/display';
 import { teacherApi } from './api';
-
-interface Lesson {
-  number: number;
-  title: string;
-  tasks: LibraryTask[];
-}
-
-function byLesson(tasks: LibraryTask[]): Lesson[] {
-  const lessons = new Map<number, Lesson>();
-  for (const task of tasks) {
-    const lesson = lessons.get(task.lesson) ?? { number: task.lesson, title: task.lessonTitle, tasks: [] };
-    lesson.tasks.push(task);
-    lessons.set(task.lesson, lesson);
-  }
-  return [...lessons.values()];
-}
 
 /** Tayyor 50 topshiriqdan tanlash. Tanlov doim darslar tartibida qaytadi: oson savollar oldin keladi. */
 export function TaskPicker({ chosen, onChange }: { chosen: readonly string[]; onChange(ids: string[]): void }) {
@@ -44,7 +29,7 @@ export function TaskPicker({ chosen, onChange }: { chosen: readonly string[]; on
   );
 }
 
-function LessonRows({ lesson, chosen, onToggle }: { lesson: Lesson; chosen: ReadonlySet<string>; onToggle(ids: string[], on: boolean): void }) {
+function LessonRows({ lesson, chosen, onToggle }: { lesson: Lesson<LibraryTask>; chosen: ReadonlySet<string>; onToggle(ids: string[], on: boolean): void }) {
   const ids = lesson.tasks.map(task => task.id);
   const count = ids.filter(id => chosen.has(id)).length;
   return (

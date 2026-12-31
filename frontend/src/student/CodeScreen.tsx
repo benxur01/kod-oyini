@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import type { PublicTask } from '../api/types';
+import type { CodeTask } from '../api/types';
 import { KeyRow } from '../editor/KeyRow';
 import type { EditorHandle } from '../editor/CodeEditor';
 import { CodeEditor } from '../editor/load';
@@ -11,6 +11,7 @@ import { number } from '../lib/format';
 import { storage } from '../lib/storage';
 import { difference, judge, type Lint } from '../python/explain';
 import { python, usePythonStatus, type PythonStatus } from '../python/python';
+import { PointsSticker } from '../ui/Choice';
 import { CodeBlock, Output } from '../ui/Code';
 import { Button } from '../ui/controls';
 import { Notice, Page } from '../ui/display';
@@ -32,7 +33,7 @@ interface CodeScreenProps {
   client: GameClient;
   state: GameState;
   me: Me;
-  task: PublicTask;
+  task: CodeTask;
   /** Yuborilmoqda yoki internet kutmoqda */
   pending: Answer | null;
   onAnswer(code: string | null): void;
@@ -79,6 +80,7 @@ export function CodeScreen({ client, state, me, task, pending, onAnswer }: CodeS
       </div></header>
       <p className="sr" role="status">{left > 0 && left <= LAST_SECONDS ? '10 soniya qoldi' : ''}</p>
       <main className="codewrap">
+        <PointsSticker mode={task.points} />
         <h1 className="h1">{task.title}</h1><p className="codewrap__text">{task.statement}</p>
         <div id="muharrir">
           <Suspense fallback={<CodeBlock code={initialCode} label="Python kodi" />}>
@@ -142,7 +144,7 @@ const intoView = (element: HTMLElement | null) => element?.scrollIntoView({ bloc
  * Kodni namuna test bilan ishga tushiradi: yozish to'xtagach o'zi (lint), "Sinab ko'rish" bosilganda esa natijasi
  * bilan (trial). Ikkalasi ham faqat aynan tekshirilgan kodga tegishli.
  */
-function useSample(code: string, task: PublicTask, status: PythonStatus, locked: boolean) {
+function useSample(code: string, task: CodeTask, status: PythonStatus, locked: boolean) {
   const [last, setLast] = useState<{ code: string; lint: Lint } | null>(null);
   const [trial, setTrial] = useState<Trial | null>(null);
   const [running, setRunning] = useState(false);

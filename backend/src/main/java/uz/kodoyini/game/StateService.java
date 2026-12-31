@@ -15,6 +15,7 @@ import uz.kodoyini.game.GameDtos.PlayerState;
 import uz.kodoyini.game.GameDtos.StateResponse;
 import uz.kodoyini.game.GameEvent.HostReveal;
 import uz.kodoyini.quiz.TaskRepository;
+import uz.kodoyini.quiz.TaskType;
 import uz.kodoyini.submission.Progress;
 import uz.kodoyini.submission.SubmissionRepository;
 
@@ -61,7 +62,7 @@ public class StateService {
                 && submissions.existsByGameIdAndPlayerIdAndGameTaskId(gameId, player.getId(), task.getId());
         PlayerState me = new PlayerState(player.getId(), player.getNickname(), player.getScore(), player.getStreak(),
                 submitted, resultOf(game, task, active, player));
-        return state(game, task, me, null);
+        return state(game, task, me, null, hasCode(game));
     }
 
     /**
@@ -75,7 +76,7 @@ public class StateService {
         Progress progress = task == null ? new Progress(active.size(), 0, 0)
                 : submissions.progress(gameId, task.getId());
         HostReveal reveal = game.getStatus() != GameStatus.REVEAL ? null
-                : HostReveal.of(results(task, active).reveal(), task.getContent().solution());
+                : results(task, active).hostReveal();
         GameEvent.ForGame scoreboard = switch (game.getStatus()) {
             case SCOREBOARD -> results(task, active).scoreboard();
             case PODIUM, FINISHED -> game.getStartedAt() == null ? null : RoundResults.podium(active);
@@ -86,8 +87,10 @@ public class StateService {
                         flags.isConnected(p.getId()), p.getScore()))
                 .toList();
         String joinCode = game.getStatus() == GameStatus.FINISHED ? null : joinCodes.of(gameId);
+        boolean hasCode = hasCode(game);
         return state(game, task, null, new HostState(hostPlayers, progress.submitted(), progress.graded(), reveal,
-                scoreboard, joinCode, joinAddress, judgeWorking));
+                scoreboard, joinCode, joinAddress, judgeWorking || !hasCode, game.getSettings(), game.getAutoplayAt(),
+                game.getQuizId()), hasCode);
     }
 
     private GameEvent.ForPlayer resultOf(Game game, GameTask task, List<Player> active, Player player) {
@@ -99,7 +102,7 @@ public class StateService {
         };
     }
 
-    private StateResponse state(Game game, GameTask task, PlayerState me, HostState host) {
+    private StateResponse state(Game game, GameTask task, PlayerState me, HostState host, boolean hasCode) {
         GameStatus status = game.getStatus();
         int total = status == GameStatus.LOBBY && game.getQuizId() != null
                 ? quizTasks.countByQuizId(game.getQuizId()) : game.getTaskCount();
@@ -108,14 +111,25 @@ public class StateService {
             case QUESTION, GRADING -> task.getOpenedAt();
             default -> null;
         };
-        PublicTask publicTask = switch (status) {
-            case COUNTDOWN -> PublicTask.titleOnly(task);
+        PublicTask full = switch (status) {
+            case COUNTDOWN -> PublicTask.intro(task);
             case QUESTION, GRADING, REVEAL -> PublicTask.of(task);
             default -> null;
         };
+        // Matn yashirilgan xonada o'quvchi uni natija ochilgandagina oladi, proyektor esa doim.
+        PublicTask publicTask = full == null || host != null || status == GameStatus.REVEAL ? full
+                : full.forPlayers(game.getSettings());
         return new StateResponse(game.getId(), game.getQuizTitle(), game.getPin(), status, game.getCurrentIndex(),
-                total, game.isLocked(), clock.instant(), startsAt, game.getEndsAt(), publicTask, game.getSeq(), me,
-                host);
+                total, game.isLocked(), clock.instant(), startsAt, game.getEndsAt(), publicTask, game.getSeq(),
+                hasCode, me, host);
+    }
+
+    /** O'yinda kod savoli bormi. LOBBY da savollar hali ko'chirilmagan, quizning o'zidan qaraladi. */
+    private boolean hasCode(Game game) {
+        if (game.getStatus() != GameStatus.LOBBY) {
+            return gameTasks.hasType(game.getId(), TaskType.CODE);
+        }
+        return game.getQuizId() != null && quizTasks.hasType(game.getQuizId(), TaskType.CODE);
     }
 
     private RoundResults results(GameTask task, List<Player> active) {

@@ -15,12 +15,13 @@ public interface SubmissionRepository extends Repository<Submission, UUID> {
     /** Birinchi javob qoladi. @return 1 yozildi, 0 javob oldin yuborilgan */
     @Modifying
     @Query(nativeQuery = true, value = """
-            insert into submission (id, game_id, player_id, game_task_id, code, status, passed, total, points, received_at)
-            values (:id, :gameId, :playerId, :gameTaskId, :code, :status, 0, :total, 0, :receivedAt)
+            insert into submission (id, game_id, player_id, game_task_id, code, answer, status, passed, total, points,
+                received_at)
+            values (:id, :gameId, :playerId, :gameTaskId, :code, :answer, :status, :passed, :total, 0, :receivedAt)
             on conflict on constraint submission_once_uq do nothing
             """)
-    int insertOnce(UUID id, UUID gameId, UUID playerId, UUID gameTaskId, String code, String status, int total,
-            Instant receivedAt);
+    int insertOnce(UUID id, UUID gameId, UUID playerId, UUID gameTaskId, String code, Integer answer, String status,
+            int passed, int total, Instant receivedAt);
 
     Optional<Submission> findById(UUID id);
 
@@ -59,7 +60,8 @@ public interface SubmissionRepository extends Repository<Submission, UUID> {
     List<UUID> findUnfinished();
 
     @Query("""
-            select new uz.kodoyini.report.ReportRow(s.playerId, s.gameTaskId, s.status, s.receivedAt)
+            select new uz.kodoyini.report.ReportRow(s.playerId, s.gameTaskId, s.answer, s.status, s.points,
+                s.receivedAt)
             from Submission s where s.gameId = :gameId
             """)
     List<ReportRow> findReportRows(UUID gameId);

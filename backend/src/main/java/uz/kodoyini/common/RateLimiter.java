@@ -23,6 +23,7 @@ public class RateLimiter {
     static final int AUTH_PER_IP = 120;
     static final int RESETS_PER_IP = 60;
     static final int RESETS_PER_EMAIL = 3;
+    static final int CATALOGS_PER_IP = 300;
     static final int CHECKS_PER_TEACHER = 20;
     static final int GAMES_PER_TEACHER = 30;
     static final int QUIZZES_PER_TEACHER = 60;
@@ -95,6 +96,11 @@ public class RateLimiter {
     /** @return false bo'lsa xat yuborilmaydi (javob baribir 202) */
     public boolean allowPasswordReset(String email) {
         return safely(() -> store.increment("rl:reset:" + Tokens.hash(email), QUARTER)).count() <= RESETS_PER_EMAIL;
+    }
+
+    /** Ochiq ro'yxat bazaga murojaat qilmaydi. Butun maktab bitta IP dan chiqadi, kirish hisobiga ta'sir qilmaydi. */
+    public void onCatalog(String ip) {
+        hit("rl:catalog:" + ip, CATALOGS_PER_IP, MINUTE);
     }
 
     /** Yechim tekshirish konteyner band qiladi. */

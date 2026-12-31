@@ -1,18 +1,28 @@
-import type { PlayerRow, Report, TaskRow } from '../../api/types';
+import type { PlayerAnswer, PlayerRow, Report, TaskRow } from '../../api/types';
 import { number } from '../../lib/format';
+import { SHORT_TYPES } from '../../ui/Choice';
 
 /** Ma'lumot yo'q: tartiblaganda eng oxirida */
 export const NONE = -1;
+/** Shundan past foiz: savol qiyin yoki o'quvchiga yordam kerak */
+export const LOW = 35;
 
-type Counts = Pick<TaskRow, 'correct' | 'partial' | 'wrong' | 'skipped' | 'missing' | 'ungraded'>;
+const percentOf = (correct: number, total: number): number | null => total ? Math.round(correct / total * 100) : null;
 
 /** Tekshirib bo'lmagan javob hech kimning aybi emas, foizga kirmaydi. */
-const graded = ({ correct, partial, wrong, skipped, missing }: Counts) => correct + partial + wrong + skipped + missing;
+const graded = ({ correct, partial, wrong, skipped, missing }: TaskRow) => correct + partial + wrong + skipped + missing;
 
-/** To'g'ri javoblar foizi, javob bo'lmasa null */
-export function correctPercent(rows: Counts[]): number | null {
-  const total = rows.reduce((sum, row) => sum + graded(row), 0);
-  return total ? Math.round(rows.reduce((sum, row) => sum + row.correct, 0) / total * 100) : null;
+/** To'g'ri javoblar foizi, hisoblaydigan javob bo'lmasa null. Ballsiz savollar kirmaydi: ularda ko'pincha to'g'ri javobning o'zi yo'q. */
+export function correctPercent(tasks: readonly TaskRow[]): number | null {
+  const scored = tasks.filter(({ points }) => points !== 'NONE');
+  return percentOf(scored.reduce((sum, row) => sum + row.correct, 0), scored.reduce((sum, row) => sum + graded(row), 0));
+}
+
+/** Bitta o'quvchiniki, xuddi shu qoida bilan. U kirguncha yopilgan savollar `answers` da yo'q. */
+export function playerPercent({ answers }: PlayerRow, tasks: readonly TaskRow[]): number | null {
+  const free = new Set(tasks.filter(({ points }) => points === 'NONE').map(({ index }) => index));
+  const counted = answers.filter(({ index, status }) => !free.has(index) && status !== 'UNGRADED' && status !== 'PENDING');
+  return percentOf(counted.filter(({ status }) => status === 'CORRECT').length, counted.length);
 }
 
 /** Eng kam to'g'ri yechilgan savol. Teng bo'lsa birinchisi, hammasi to'liq yechilgan bo'lsa yo'q. */
@@ -28,6 +38,28 @@ export function hardest(tasks: TaskRow[]): TaskRow | null {
   }
   return found;
 }
+
+export interface Low<T> {
+  row: T;
+  percent: number;
+}
+
+/** Foizi past qatorlar, eng pasti birinchi. */
+function lowest<T>(rows: readonly T[], percent: (row: T) => number | null): Low<T>[] {
+  return rows.flatMap(row => {
+    const value = percent(row);
+    return value !== null && value < LOW ? [{ row, percent: value }] : [];
+  }).sort((a, b) => a.percent - b.percent);
+}
+
+export const hardTasks = (tasks: readonly TaskRow[]): Low<TaskRow>[] => lowest(tasks, task => correctPercent([task]));
+export const needHelp = ({ players, tasks }: Report): Low<PlayerRow>[] => lowest(players, player => playerPercent(player, tasks));
+
+const isSent = ({ status }: PlayerAnswer) => status !== 'MISSING';
+
+/** Birorta savolga javob bergan, lekin oxirgisiga (yoki oxirgilariga) javob yubormagan o'quvchilar. */
+export const unfinished = (players: readonly PlayerRow[]): PlayerRow[] =>
+  players.filter(({ answers }) => answers.some(isSent) && !isSent(answers.at(-1)!));
 
 /** Birorta javob yuborilmagan yoki savol natijasi chiqmagan: jadvalda ko'rsatadigan narsa yo'q. */
 export const isEmpty = (report: Report): boolean =>
@@ -49,6 +81,10 @@ export interface Column<T> {
   text?(row: T): string;
   /** Foiz: qiymat yonida chiziq bilan */
   bar?: boolean;
+  /** Tor ekranda joy yetmaydi: ustun yashirinadi, qiymati ochilgan qatorda ham bor */
+  extra?: boolean;
+  /** Foiz bo'lmasa nima yoziladi */
+  none?(row: T): string;
 }
 
 export interface Sort {
@@ -71,26 +107,22 @@ export function sorted<T>(rows: T[], columns: Column<T>[], { column, descending 
   });
 }
 
-const countColumns = <T extends Counts>(rows: T[]): Column<T>[] => [
-  { name: "To'g'ri", value: row => row.correct, numeric: true },
-  { name: 'Qisman', value: row => row.partial, numeric: true },
-  { name: 'Xato', value: row => row.wrong, numeric: true },
-  { name: "O'tkazdi", value: row => row.skipped, numeric: true },
-  { name: 'Javobsiz', value: row => row.missing, numeric: true },
-  // Odatda bo'sh ustun, faqat tekshiruvchi ishlamay qolgan o'yinda kerak.
-  ...(rows.some(row => row.ungraded) ? [{ name: 'Tekshirilmagan', value: (row: T) => row.ungraded, numeric: true }] : []),
-];
-
-export const playerColumns = (rows: PlayerRow[]): Column<PlayerRow>[] => [
+export const playerColumns = (tasks: readonly TaskRow[]): Column<PlayerRow>[] => [
   { name: "O'rin", value: row => row.rank, numeric: true },
   { name: 'Taxallus', value: row => row.nickname, numeric: false },
+  { name: "To'g'ri foizi", value: row => playerPercent(row, tasks) ?? NONE, numeric: true, bar: true },
+  { name: 'Javobsiz', value: row => row.missing, numeric: true, extra: true },
   { name: 'Ball', value: row => row.score, numeric: true, text: row => number(row.score) },
-  ...countColumns(rows),
 ];
 
-export const taskColumns = (rows: TaskRow[]): Column<TaskRow>[] => [
-  { name: 'Savol', value: row => row.index, numeric: true, text: row => `${row.index + 1}. ${row.title}` },
-  { name: "To'g'ri foizi", value: row => correctPercent([row]) ?? NONE, numeric: true, bar: true },
-  ...countColumns(rows),
-  { name: "O'rtacha vaqt", value: row => row.averageSeconds ?? NONE, numeric: true, text: row => durationText(row.averageSeconds) },
+export const taskColumns = (): Column<TaskRow>[] => [
+  { name: 'Savol', value: row => row.index, numeric: true, text: row => `${row.index + 1}. ${row.text}` },
+  { name: 'Turi', value: row => SHORT_TYPES[row.type], numeric: false, extra: true },
+  { name: "To'g'ri foizi", value: row => correctPercent([row]) ?? NONE, numeric: true, bar: true, none: row => row.points === 'NONE' ? 'ballsiz' : "yo'q" },
+  { name: "O'rtacha vaqt", value: row => row.averageSeconds ?? NONE, numeric: true, extra: true, text: row => durationText(row.averageSeconds) },
 ];
+
+/** "To'g'ri 3, xato 2, javobsiz 1": faqat bor bo'lganlari. */
+export const countsText = ({ correct, partial, wrong, skipped, missing, ungraded }: Pick<TaskRow, 'correct' | 'partial' | 'wrong' | 'skipped' | 'missing' | 'ungraded'>): string =>
+  ([["to'g'ri", correct], ['qisman', partial], ['xato', wrong], ["o'tkazdi", skipped], ['javobsiz', missing], ['tekshirilmagan', ungraded]] as const)
+    .filter(([, count]) => count > 0).map(([name, count]) => `${name} ${count}`).join(', ');

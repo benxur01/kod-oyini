@@ -1,13 +1,16 @@
 import { request } from '../api/http';
-import type { JoinResponse, StateResponse, SubmissionInput } from '../api/types';
+import type { JoinResponse, PinInfo, StateResponse, SubmissionInput } from '../api/types';
 
-/** @param code QR havolasidagi kod, PIN qo'lda yozilgan bo'lsa bo'sh */
-export const join = (pin: string, code: string, nickname: string) =>
-  request<JoinResponse>('POST', '/api/games/join', { body: { pin, nickname, ...(code && { code }) } });
+/**
+ * @param code     QR havolasidagi kod, PIN qo'lda yozilgan bo'lsa bo'sh
+ * @param nickname null: uni sayt beradi
+ */
+export const join = (pin: string, code: string, nickname: string | null) =>
+  request<JoinResponse>('POST', '/api/games/join', { body: { pin, ...(nickname !== null && { nickname }), ...(code && { code }) } });
 
-/** Shu PIN bilan kirish mumkinmi. Xatolari `join` niki bilan bir xil. */
+/** Shu PIN bilan kirish mumkinmi. Xatolari `join` niki bilan bir xil. Javob faqat taxallusni sayt beradigan xonada keladi. */
 export const checkPin = (pin: string, code: string) =>
-  request<void>('GET', `/api/games/pin/${pin}${code && `?${new URLSearchParams({ code })}`}`);
+  request<PinInfo | undefined>('GET', `/api/games/pin/${pin}${code && `?${new URLSearchParams({ code })}`}`);
 
 export const playerHeaders = (token: string) => ({ 'X-Player-Token': token });
 

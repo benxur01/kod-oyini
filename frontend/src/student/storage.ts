@@ -40,12 +40,16 @@ export interface Answer {
   taskId: string;
   /** Savol tartibi: SCOREBOARD da savolning o'zi kelmaydi. */
   index: number;
-  /** null: savol o'tkazib yuborildi */
+  /** null: test savoli yoki savol o'tkazib yuborildi */
   code: string | null;
+  /** Test savolida bosilgan javob raqami */
+  choice?: number;
   /** Vaqt tugab, o'zi yuborilgan */
   auto: boolean;
   status: 'pending' | 'delivered' | 'rejected';
 }
+
+export const isSkipped = (answer: Answer | null): boolean => answer?.code === null && answer.choice === undefined;
 
 export function loadAnswer(store: KeyValue, gameId: string): Answer | null {
   const answer = readJson<Answer>(store, ANSWER);

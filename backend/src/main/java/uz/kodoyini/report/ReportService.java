@@ -20,6 +20,9 @@ import uz.kodoyini.game.PlayedTask;
 import uz.kodoyini.game.Player;
 import uz.kodoyini.game.PlayerRepository;
 import uz.kodoyini.game.Ranking;
+import uz.kodoyini.quiz.Answer;
+import uz.kodoyini.report.Report.AnswerRow;
+import uz.kodoyini.report.Report.PlayerAnswer;
 import uz.kodoyini.report.Report.PlayerRow;
 import uz.kodoyini.report.Report.TaskRow;
 import uz.kodoyini.submission.SubmissionRepository;
@@ -60,12 +63,11 @@ public class ReportService {
         List<PlayerRow> playerRows = IntStream.range(0, ordered.size()).mapToObj(i -> {
             Player p = ordered.get(i);
             List<ReportRow> own = byPlayer.getOrDefault(p.getId(), List.of());
-            Set<UUID> answered = own.stream().map(ReportRow::gameTaskId).collect(Collectors.toSet());
-            Counts c = Counts.of(own, tasks.stream()
-                    .filter(t -> p.wasPresentAt(t.closedAt()) && !answered.contains(t.id())).count());
+            List<PlayerAnswer> answers = answersOf(p, tasks, own);
+            Counts c = Counts.of(own, answers.stream().filter(a -> a.status().equals(PlayerAnswer.MISSING)).count());
             return new PlayerRow(i + 1, p.getNickname(), p.getScore(), c.of(SubmissionStatus.CORRECT),
                     c.of(SubmissionStatus.PARTIAL), c.of(SubmissionStatus.WRONG), c.of(SubmissionStatus.SKIPPED),
-                    c.missing(), c.of(SubmissionStatus.UNGRADED));
+                    c.missing(), c.of(SubmissionStatus.UNGRADED), answers);
         }).toList();
 
         List<TaskRow> taskRows = tasks.stream().map(t -> {
@@ -75,11 +77,28 @@ public class ReportService {
                     .filter(p -> p.wasPresentAt(t.closedAt()) && !answered.contains(p.getId())).count());
             return new TaskRow(t.position(), t.title(), c.of(SubmissionStatus.CORRECT), c.of(SubmissionStatus.PARTIAL),
                     c.of(SubmissionStatus.WRONG), c.of(SubmissionStatus.SKIPPED), c.missing(),
-                    c.of(SubmissionStatus.UNGRADED), averageSeconds(t, own));
+                    c.of(SubmissionStatus.UNGRADED), averageSeconds(t, own), t.type(), answerRows(t, own), t.points(),
+                    t.id(), t.type().isChoice() ? t.statement() : t.title());
         }).toList();
 
         return new Report(game.getId(), game.getQuizTitle(), game.getStartedAt(), game.getFinishedAt(), playerRows,
-                taskRows);
+                taskRows, durationSeconds(game, tasks), game.getQuizId(), game.getSettings());
+    }
+
+    /** Yakunlash tugmasi soatlab keyin bosilishi mumkin, shuning uchun oxirgi savol yopilgan vaqt olinadi. */
+    private static Integer durationSeconds(Game game, List<PlayedTask> tasks) {
+        return game.getStartedAt() == null || tasks.isEmpty() ? null
+                : (int) Duration.between(game.getStartedAt(), tasks.getLast().closedAt()).toSeconds();
+    }
+
+    /** Savol yopilganda o'yinda bo'lmagan va javob ham yubormagan savollar tushib qoladi. */
+    private static List<PlayerAnswer> answersOf(Player player, List<PlayedTask> tasks, List<ReportRow> own) {
+        Map<UUID, ReportRow> byTask = own.stream().collect(Collectors.toMap(ReportRow::gameTaskId, r -> r));
+        return tasks.stream().filter(t -> byTask.containsKey(t.id()) || player.wasPresentAt(t.closedAt())).map(t -> {
+            ReportRow row = byTask.get(t.id());
+            return row == null ? new PlayerAnswer(t.position(), PlayerAnswer.MISSING, null, 0)
+                    : new PlayerAnswer(t.position(), row.status().name(), row.answer(), row.points());
+        }).toList();
     }
 
     private record Counts(Map<SubmissionStatus, Long> byStatus, int missing) {
@@ -93,6 +112,14 @@ public class ReportService {
         int of(SubmissionStatus status) {
             return byStatus.getOrDefault(status, 0L).intValue();
         }
+    }
+
+    private static List<AnswerRow> answerRows(PlayedTask task, List<ReportRow> rows) {
+        return !task.type().isChoice() ? null : IntStream.range(0, task.answers().size()).mapToObj(i -> {
+            Answer answer = task.answers().get(i);
+            int count = (int) rows.stream().filter(r -> r.answer() != null && r.answer() == i).count();
+            return new AnswerRow(answer.text(), answer.correct(), count);
+        }).toList();
     }
 
     private static Integer averageSeconds(PlayedTask task, List<ReportRow> rows) {

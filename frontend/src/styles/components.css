@@ -111,7 +111,8 @@ textarea.input { field-sizing: content; resize: vertical; line-height: 1.45; }
 [data-yuza='proyektor'] .pin--small { display: inline-flex; align-items: baseline; gap: .75rem; padding: .75rem 2.25rem; --notch: 1.75rem; box-shadow: calc(var(--drop) * .6) calc(var(--drop) * .6) 0 var(--ink); --drop: .4rem; }
 [data-yuza='proyektor'] .pin--small .pin__code { font-size: 2.25rem; }
 .pin--small .pin__label { font-size: var(--fs-s); }
-.qr { display: grid; justify-items: center; gap: var(--s3); padding: var(--s5); text-align: center; font-weight: 800; }
+.qr { display: grid; justify-items: center; gap: var(--s3); padding: var(--s5); text-align: center; font-weight: 800; color: inherit; cursor: zoom-in; }
+.qr:hover { background: #FFF6D2; }
 .qr svg { width: 100%; height: auto; display: block; }
 
 /* PlayerChip */

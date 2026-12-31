@@ -1,5 +1,5 @@
 import type {
-  GameStatus, HostPlayer, HostReveal, Podium, PodiumResult, PublicTask, RoundResult, Scoreboard, StateResponse,
+  GameSettings, GameStatus, HostPlayer, HostReveal, IntroTask, Podium, PodiumResult, PublicTask, RoundResult, Scoreboard, StateResponse,
 } from '../api/types';
 import type { GameEvent, HostEvent, Incoming, ResultEvent } from './events';
 
@@ -17,8 +17,12 @@ export interface GameState {
   startsAt: number | null;
   endsAt: number | null;
   title: string;
+  /** Faqat COUNTDOWN da */
+  intro: IntroTask | null;
   /** Faqat QUESTION, GRADING va REVEAL da */
   task: PublicTask | null;
+  /** O'yinda kod savoli bormi: bo'lmasa telefon Pythonni yuklamaydi */
+  hasCode: boolean;
   seq: number;
   /** Shu bosqichni ochgan hodisa raqami. LOBBY (kimdir kirdi) `seq` ni oshiradi, lekin bosqichni almashtirmaydi. */
   phaseSeq: number;
@@ -52,6 +56,10 @@ export interface Host {
   /** O'quvchilar ochadigan sayt, serverda sozlanmagan bo'lsa null */
   joinAddress: string | null;
   judgeWorking: boolean;
+  settings: GameSettings;
+  /** Server o'zi davom ettiradigan vaqt (server soatida, ms), avtomatik davom etish o'chiq bo'lsa null */
+  nextAt: number | null;
+  quizId: string | null;
 }
 
 export interface Model {
@@ -123,20 +131,23 @@ function onEvent(model: Model, incoming: Incoming): Model {
 
 function onGameEvent(current: GameState, event: GameEvent): GameState {
   if (event.type === 'LOBBY') return { ...current, locked: event.data.locked };
-  const state = { ...current, phaseSeq: event.seq };
+  // Yangi bosqichning vaqtini server alohida, SETTINGS hodisasida aytadi.
+  const state = { ...current, phaseSeq: event.seq, host: current.host && { ...current.host, nextAt: null } };
   const { me, host } = state;
   switch (event.type) {
     case 'COUNTDOWN':
       return {
         ...state, status: 'COUNTDOWN', index: event.data.index, total: event.data.total, title: event.data.title,
-        task: null, startsAt: Date.parse(event.data.startsAt), endsAt: null,
+        intro: event.data.task, task: null, startsAt: Date.parse(event.data.startsAt), endsAt: null,
+        // Lobbida turganda o'yinga kod savoli qo'shilgan bo'lishi mumkin.
+        hasCode: state.hasCode || event.data.task.type === 'CODE',
         me: me && { ...me, submitted: false, round: null, podium: null },
         host: host && { ...host, submitted: 0, graded: 0, delayed: false, reveal: null, scoreboard: null, podium: null },
       };
     case 'QUESTION':
       return {
         ...state, status: 'QUESTION', index: event.data.index, total: event.data.total, title: event.data.task.title,
-        task: event.data.task, startsAt: Date.parse(event.data.startsAt), endsAt: Date.parse(event.data.endsAt),
+        intro: null, task: withText(event.data.task), startsAt: Date.parse(event.data.startsAt), endsAt: Date.parse(event.data.endsAt),
       };
     case 'GRADING':
       return { ...state, status: 'GRADING' };
@@ -171,6 +182,12 @@ function onHostEvent(state: GameState, event: HostEvent): GameState {
       return { ...state, host: { ...host, graded: event.data.graded, submitted: event.data.submitted, delayed: event.data.delayed } };
     case 'REVEAL':
       return { ...state, host: { ...host, reveal: event.data } };
+    case 'TASK': {
+      const { task } = event.data;
+      return 'id' in task ? { ...state, task, title: task.title } : { ...state, intro: task, title: task.title };
+    }
+    case 'SETTINGS':
+      return { ...state, host: { ...host, settings: event.data.settings, nextAt: time(event.data.nextAt) } };
   }
 }
 
@@ -187,13 +204,18 @@ function onResultEvent(state: GameState, event: ResultEvent): GameState {
   }
 }
 
+const time = (text: string | null) => text === null ? null : Date.parse(text);
+
+/** Matni yashirilgan savolda maydonlar umuman kelmaydi: ekranlar ularni bo'sh matn deb oladi. */
+const withText = (task: PublicTask): PublicTask =>
+  task.type !== 'CODE' && task.textHidden ? { ...task, statement: '', codeBlock: '' } : task;
+
 export function fromResponse(r: StateResponse): GameState {
   const isFinal = r.status === 'PODIUM' || r.status === 'FINISHED';
-  const time = (text: string | null) => text === null ? null : Date.parse(text);
   return {
     gameId: r.gameId, quizTitle: r.quizTitle, pin: r.pin, status: r.status, index: r.index, total: r.total,
     locked: r.locked, startsAt: time(r.startsAt), endsAt: time(r.endsAt), title: r.task?.title ?? '',
-    task: r.task && 'id' in r.task ? r.task : null, seq: r.seq, phaseSeq: r.seq,
+    intro: r.task && !('id' in r.task) ? r.task : null, task: r.task && 'id' in r.task ? withText(r.task) : null, hasCode: r.hasCode, seq: r.seq, phaseSeq: r.seq,
     me: r.me && {
       playerId: r.me.playerId, nickname: r.me.nickname, score: r.me.score, streak: r.me.streak, submitted: r.me.submitted,
       round: isFinal ? null : r.me.result as RoundResult | null,
@@ -205,6 +227,7 @@ export function fromResponse(r: StateResponse): GameState {
       scoreboard: isFinal ? null : r.host.scoreboard as Scoreboard | null,
       podium: isFinal ? r.host.scoreboard as Podium | null : null,
       joinCode: r.host.joinCode, joinAddress: r.host.joinAddress, judgeWorking: r.host.judgeWorking,
+      settings: r.host.settings, nextAt: time(r.host.nextAt), quizId: r.host.quizId,
     },
   };
 }

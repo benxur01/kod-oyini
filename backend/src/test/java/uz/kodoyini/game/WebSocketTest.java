@@ -107,7 +107,7 @@ class WebSocketTest {
         Reveal reveal = new Reveal(0, 1, 0, 0, 0, 1, 0);
 
         publisher.toGame(game, now, reveal);
-        publisher.toHost(game, now, HostReveal.of(reveal, Fixtures.SECRET_SOLUTION));
+        publisher.toHost(game, now, new HostReveal(0, 1, 0, 0, 0, 1, 0, Fixtures.SECRET_SOLUTION, null));
         publisher.toPlayer(game, now, ali.getId(), new GameEvent.PlayerPodium(1, 900, 2, null));
         publisher.toGame(game, now, new GameEvent.Grading(1));
 

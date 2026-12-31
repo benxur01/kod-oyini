@@ -51,7 +51,7 @@ class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").hasRole(TEACHER)
                         .requestMatchers(HttpMethod.POST, "/api/auth/**", "/api/games/join").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/games/pin/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/games/pin/*", "/api/library/catalog").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/games/*/ready", "/api/games/*/submissions")
                         .hasRole(PlayerAuth.ROLE)
                         .requestMatchers(HttpMethod.GET, "/api/games/*/state").hasAnyRole(TEACHER, PlayerAuth.ROLE)
@@ -77,6 +77,7 @@ class SecurityConfig {
     private static String bearerToken(HttpServletRequest request) {
         String path = request.getRequestURI();
         boolean open = path.equals("/api/games/join") || path.startsWith("/api/games/pin/")
+                || path.equals("/api/library/catalog")
                 || path.startsWith("/api/auth/") && !path.equals("/api/auth/me");
         return open ? null : RESOLVER.resolve(request);
     }

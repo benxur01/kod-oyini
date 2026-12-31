@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -56,11 +57,12 @@ public class GameService {
     private final JoinCodes joinCodes;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final RandomGenerator random;
 
     GameService(GameRepository games, PlayerRepository players, TeacherRepository teachers, QuizRepository quizzes,
             TaskRepository quizTasks, GameEngine engine, GameEventPublisher publisher,
             ApplicationEventPublisher signals, RateLimiter limiter, JoinCodes joinCodes, TransactionTemplate tx,
-            Clock clock) {
+            Clock clock, RandomGenerator random) {
         this.games = games;
         this.players = players;
         this.teachers = teachers;
@@ -73,14 +75,15 @@ public class GameService {
         this.joinCodes = joinCodes;
         this.tx = tx;
         this.clock = clock;
+        this.random = random;
     }
 
     /** PIN band bo'lsa bazadagi unikal indeks rad etadi, har urinish alohida tranzaksiya. */
-    CreatedGame create(UUID teacherId, UUID quizId) {
+    CreatedGame create(UUID teacherId, UUID quizId, GameSettings settings) {
         limiter.onGameCreation(teacherId);
         for (int attempt = 1; ; attempt++) {
             try {
-                return tx.execute(status -> create(teacherId, quizId, Pins.random()));
+                return tx.execute(status -> create(teacherId, quizId, settings, Pins.random()));
             } catch (DataIntegrityViolationException e) {
                 if (attempt == PIN_ATTEMPTS) {
                     throw e;
@@ -89,7 +92,7 @@ public class GameService {
         }
     }
 
-    private CreatedGame create(UUID teacherId, UUID quizId, String pin) {
+    private CreatedGame create(UUID teacherId, UUID quizId, GameSettings settings, String pin) {
         Quiz quiz = quizzes.findByIdAndTeacherId(quizId, teacherId).orElseThrow(ApiException::notFound);
         if (quizTasks.countByQuizId(quizId) == 0) {
             throw new ApiException(ErrorCode.QUIZ_EMPTY);
@@ -100,7 +103,7 @@ public class GameService {
             throw new ApiException(ErrorCode.TOO_MANY_GAMES);
         }
         Instant now = clock.instant();
-        Game game = games.saveAndFlush(new Game(teacherId, quizId, quiz.getTitle(), pin, now));
+        Game game = games.saveAndFlush(new Game(teacherId, quizId, quiz.getTitle(), pin, settings, now));
         signals.publishEvent(new DeadlineChanged(game.getId(), game.nextDeadline(now)));
         return new CreatedGame(game.getId(), game.getPin(), game.getStatus());
     }
@@ -112,32 +115,42 @@ public class GameService {
         return new GamePage(found.getContent(), page, size, found.getTotalElements());
     }
 
-    /** Kirish mumkin bo'lmasa join bilan bir xil xato. Hech narsani o'zgartirmaydi, o'yin qatorini ham qulflamaydi. */
-    void checkPin(String rawPin, String code, String ip) {
+    /**
+     * Kirish mumkin bo'lmasa join bilan bir xil xato. Hech narsani o'zgartirmaydi, o'yin qatorini ham qulflamaydi.
+     *
+     * @return shu xonada taxallusni sayt beradimi
+     */
+    boolean checkPin(String rawPin, String code, String ip) {
         String pin = Pins.normalize(rawPin);
+        Supplier<Joinable> check = () -> requireJoinable(games.findOpenByPin(pin));
         if (isInvited(pin, code)) {
-            requireJoinable(games.findOpenByPin(pin));
-            return;
+            return check.get().game().getSettings().giveNicknames();
         }
-        withPin(ip, () -> {
-            requireJoinable(games.findOpenByPin(pin));
-            return null;
-        });
+        Joinable room = withPin(ip, check);
         limiter.onRightPin(ip);
+        return room.game().getSettings().giveNicknames();
     }
 
     JoinResponse join(JoinRequest request, String ip) {
         String token = Tokens.random();
         String pin = Pins.normalize(request.pin());
         if (isInvited(pin, request.code())) {
-            String nickname = Nicknames.normalize(request.nickname());
+            String typed = typedNickname(request);
             // Bu yo'lda urinishlar sanalmaydi, shuning uchun kira olmaydigan so'rov o'yin qatorini qulflamaydi ham.
-            requireFree(requireJoinable(games.findOpenByPin(pin)).game(), nickname);
-            return tx.execute(status -> join(pin, nickname, token));
+            Game game = requireJoinable(games.findOpenByPin(pin)).game();
+            if (!game.getSettings().giveNicknames()) {
+                requireFree(game, typed);
+            }
+            return tx.execute(status -> join(pin, typed, token));
         }
-        JoinResponse joined = withPin(ip, () -> join(pin, Nicknames.normalize(request.nickname()), token));
+        JoinResponse joined = withPin(ip, () -> join(pin, typedNickname(request), token));
         limiter.onRightPin(ip);
         return joined;
+    }
+
+    /** @return o'quvchi yozgan taxallus, yozmagan bo'lsa null: uni sayt beradigan xonada so'rov taxallussiz keladi */
+    private static String typedNickname(JoinRequest request) {
+        return request.nickname() == null ? null : Nicknames.normalize(request.nickname());
     }
 
     /** QR kod skaner qilingan. Kod noto'g'ri yoki eskirgan bo'lsa, PIN qo'lda yozilgandek davom etadi va sanaladi. */
@@ -157,10 +170,10 @@ public class GameService {
         }
     }
 
-    private JoinResponse join(String pin, String nickname, String token) {
+    private JoinResponse join(String pin, String typed, String token) {
         Joinable room = requireJoinable(games.lockOpenByPin(pin));
         Game game = room.game();
-        requireFree(game, nickname);
+        String nickname = nicknameFor(game, typed);
         Instant now = clock.instant();
         Player player = players.save(new Player(game.getId(), nickname, Tokens.hash(token), now));
         game.touch(now);
@@ -168,7 +181,20 @@ public class GameService {
         return new JoinResponse(game.getId(), player.getId(), nickname, token);
     }
 
+    /** Sozlama qulf ostida o'qiladi. Taxallusni sayt berayotgan bo'lsa, yozilgani e'tiborga olinmaydi. */
+    private String nicknameFor(Game game, String typed) {
+        if (game.getSettings().giveNicknames()) {
+            return Nicknames.pick(players.findNicknames(game.getId()), random);
+        }
+        requireFree(game, typed);
+        return typed;
+    }
+
+    /** Yozilmagan taxallus ham shu yerda rad etiladi. */
     private void requireFree(Game game, String nickname) {
+        if (nickname == null) {
+            throw ApiException.validation("nickname", "Taxallus yozing.");
+        }
         if (players.isNicknameTaken(game.getId(), nickname)) {
             throw ApiException.field(ErrorCode.NICKNAME_TAKEN, "nickname");
         }
@@ -222,6 +248,11 @@ public class GameService {
             game.touch(now);
             announceRoster(game, now, players.countActive(gameId));
         }
+    }
+
+    @Transactional
+    public void changeSettings(UUID teacherId, UUID gameId, GameSettings settings) {
+        engine.changeSettings(lockOwn(teacherId, gameId), settings);
     }
 
     @Transactional

@@ -12,6 +12,7 @@ import uz.kodoyini.game.GameEvent.PodiumRow;
 import uz.kodoyini.game.GameEvent.Reveal;
 import uz.kodoyini.game.GameEvent.ScoreRow;
 import uz.kodoyini.game.GameEvent.StreakRow;
+import uz.kodoyini.quiz.PointsMode;
 import uz.kodoyini.submission.Submission;
 import uz.kodoyini.submission.SubmissionStatus;
 
@@ -46,11 +47,11 @@ class RoundResultsTest {
 
         assertThat(results.reveal()).isEqualTo(new Reveal(1, 1, 1, 0, 1, 1, 0));
         assertThat(results.resultOf(ali)).isEqualTo(
-                new PlayerResult("CORRECT", 0, 2, 1000, 100, 1100, 2, 1600, 1, 2, null, null));
+                new PlayerResult("CORRECT", 0, 2, 1000, 100, 1100, 2, 1600, 1, 2, null, null, PointsMode.STANDARD, null, null));
         assertThat(results.resultOf(vali)).isEqualTo(
-                new PlayerResult("MISSING", 0, 2, 0, 0, 0, 0, 1000, 2, -1, "Ali", 600));
+                new PlayerResult("MISSING", 0, 2, 0, 0, 0, 0, 1000, 2, -1, "Ali", 600, PointsMode.STANDARD, null, null));
         assertThat(results.resultOf(soli)).isEqualTo(
-                new PlayerResult("PARTIAL", 0, 2, 100, 0, 100, 0, 700, 3, -1, "Vali", 300));
+                new PlayerResult("PARTIAL", 0, 2, 100, 0, 100, 0, 700, 3, -1, "Vali", 300, PointsMode.STANDARD, null, null));
         assertThat(results.resultOf(zoir).status()).isEqualTo("SKIPPED");
     }
 

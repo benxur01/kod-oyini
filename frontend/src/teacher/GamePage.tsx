@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { hasCode, messageOf } from '../api/http';
+import { session } from '../api/session';
 import type { GameStatus } from '../api/types';
 import type { GameClient } from '../game/client';
 import type { GameState } from '../game/model';
@@ -9,7 +10,7 @@ import { play } from '../lib/sound';
 import { Button } from '../ui/controls';
 import { EmptyState, Logo } from '../ui/display';
 import { OnlineContext } from '../ui/surface';
-import { session, teacherApi, type HostAction } from './api';
+import { teacherApi, type HostAction } from './api';
 import { Lobby } from './Lobby';
 import { PlayersDialog } from './PlayersDialog';
 import { Podium } from './Podium';
@@ -52,6 +53,7 @@ export function GamePage({ gameId }: { gameId: string }) {
   }));
   const controls = useControls(client, state);
   useSounds(state);
+  useHiddenText(client, state);
   const leave = () => void navigate('/oqituvchi');
 
   return (
@@ -132,6 +134,16 @@ function useControls(client: GameClient, state: GameState | null): Controls {
     send: async action => state !== null && run(action, () =>
       teacherApi.command(state.gameId, action, { expectedStatus: state.status, expectedIndex: state.index })),
   };
+}
+
+/** Matni telefonlarga yuborilmaydigan xonada proyektor uni alohida hodisada oladi. U yo'qolsa, holat qayta so'raladi. */
+function useHiddenText(client: GameClient, state: GameState | null): void {
+  const waiting = state?.host != null && (state.intro?.textHidden === true || (state.task?.type !== 'CODE' && state.task?.textHidden === true));
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => void client.refresh(), 400);
+    return () => clearTimeout(timer);
+  }, [client, waiting, state?.phaseSeq]);
 }
 
 function useSounds(state: GameState | null): void {

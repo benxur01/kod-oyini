@@ -11,13 +11,15 @@ GRACE = 2_000
 DUMP = """
 select json_build_object(
  'game', (select json_build_object('status', status, 'locked', locked) from game where id = :'gid'),
- 'tasks', (select json_agg(json_build_object('id', id, 'title', title, 'limit', time_limit * 1000,
+ 'tasks', (select json_agg(json_build_object('id', id, 'title', title, 'statement', statement, 'limit', time_limit * 1000, 'type', type,
+     'points', points, 'answers', answers,
      'opened', (extract(epoch from opened_at) * 1000)::bigint, 'revealed', (extract(epoch from revealed_at) * 1000)::bigint,
      'closed', (extract(epoch from closed_at) * 1000)::bigint,
      'tests', jsonb_array_length(hidden_tests) + 1) order by position) from game_task where game_id = :'gid'),
  'players', (select json_agg(json_build_object('id', id, 'nickname', nickname, 'score', score, 'streak', streak,
      'joined', (extract(epoch from joined_at) * 1000)::bigint)) from player where game_id = :'gid' and kicked_at is null),
- 'submissions', (select json_agg(json_build_object('player', player_id, 'task', game_task_id, 'code', md5(code), 'status', status,
+ 'submissions', (select json_agg(json_build_object('player', player_id, 'task', game_task_id, 'code', md5(coalesce('javob:' || answer, code)),
+     'answer', answer, 'status', status,
      'passed', passed, 'total', total, 'points', points, 'received', (extract(epoch from received_at) * 1000)::bigint))
      from submission where game_id = :'gid'));
 """
@@ -58,11 +60,15 @@ class Truth:
                     streak[pid] = 0
                     if status == "PARTIAL":
                         base = half_up(300 * sub["passed"], sub["total"])
+                if task["points"] == "DOUBLE":
+                    base *= 2
                 before = score[pid]
                 score[pid] += base + bonus
                 after[pid] = {"status": status, "passed": sub["passed"] if sub else 0, "total": task["tests"], "basePoints": base,
                               "streakBonus": bonus, "points": base + bonus, "streak": streak[pid], "score": score[pid],
-                              "before": before}
+                              "before": before, "pointsMode": task["points"], "answer": sub and sub["answer"],
+                              "correctAnswers": [{"index": n, "text": a["text"]} for n, a in enumerate(task["answers"]) if a["correct"]]
+                              if task["type"] != "CODE" else None}
             self.history.append(after)
 
     def present(self, at):
@@ -94,6 +100,14 @@ class Truth:
         found = Counter(after[p["id"]]["status"] for p in self.present(at) if after[p["id"]]["status"] != "MISSING"
                         or p["joined"] <= task["closed"])
         return {name.lower(): found[name] for name in ("CORRECT", "PARTIAL", "WRONG", "SKIPPED", "MISSING", "UNGRADED")}
+
+    def answers(self, index, at):
+        """Har javobni nechta o'quvchi tanlagani, kod savolida None."""
+        task, ids = self.tasks[index], {p["id"] for p in self.present(at)}
+        if task["type"] == "CODE":
+            return None
+        chosen = Counter(s["answer"] for (p, t), s in self.subs.items() if t == task["id"] and p in ids)
+        return [{**a, "count": chosen[n]} for n, a in enumerate(task["answers"])]
 
     def board(self, index, at):
         after = self.history[index]
@@ -225,6 +239,8 @@ def _teacher(room, truth, say, count):
         want = truth.counts(index, round(at * 1000))
         if {k: got[k] for k in want} != want:
             say(f"o'qituvchi, {index + 1}-savol sonlari ({via}): {got} != {want}")
+        if got["answers"] != truth.answers(index, round(at * 1000)):
+            say(f"o'qituvchi, {index + 1}-savol javoblari ({via}): {got['answers']}")
     for index, via, at, got in room["teacher"]["boards"]:
         want = truth.board(index, round(at * 1000))
         if got != want:
@@ -242,16 +258,20 @@ def _report(room, truth, say):
     order = truth.ranking(-1, at)
     rows = []
     for i, player in enumerate(order):
-        found = Counter(h[player["id"]]["status"].lower() for t, h in zip(truth.tasks, truth.history)
-                        if h[player["id"]]["status"] != "MISSING" or player["joined"] <= t["closed"])
+        own = [(n, h[player["id"]]) for n, (t, h) in enumerate(zip(truth.tasks, truth.history))
+               if h[player["id"]]["status"] != "MISSING" or player["joined"] <= t["closed"]]
+        found = Counter(h["status"].lower() for _, h in own)
         rows.append({"rank": i + 1, "nickname": player["nickname"], "score": truth.history[-1][player["id"]]["score"],
-                     **{k: found[k] for k in ("correct", "partial", "wrong", "skipped", "missing", "ungraded")}})
+                     **{k: found[k] for k in ("correct", "partial", "wrong", "skipped", "missing", "ungraded")},
+                     "answers": [{"index": n, "status": h["status"], "answer": h["answer"], "points": h["points"]} for n, h in own]})
     if report["players"] != rows:
         say(f"hisobotdagi o'quvchilar farq qiladi: {[(a, b) for a, b in zip(report['players'], rows) if a != b][:2]}")
     for i, task in enumerate(truth.tasks):
         times = [s["received"] - task["opened"] for (_, t), s in truth.subs.items() if t == task["id"] and s["status"] != "SKIPPED"]
         average = half_up(sum(times), 1000 * len(times)) if times else None
-        want = {"index": i, "title": task["title"], **truth.counts(i, at), "averageSeconds": average}
+        want = {"index": i, "title": task["title"], **truth.counts(i, at), "averageSeconds": average,
+                "type": task["type"], "answers": truth.answers(i, at), "points": task["points"], "gameTaskId": task["id"],
+                "text": task["title"] if task["type"] == "CODE" else task["statement"]}
         got = report["tasks"][i]
         close = got["averageSeconds"] == average or None not in (got["averageSeconds"], average) and abs(got["averageSeconds"] - average) <= 1
         if {**got, "averageSeconds": 0} != {**want, "averageSeconds": 0} or not close:

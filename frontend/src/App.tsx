@@ -4,9 +4,11 @@ import { JoinPage } from './student/JoinPage';
 import { Button } from './ui/controls';
 import { EmptyState, Page } from './ui/display';
 
-// O'quvchining PIN sahifasi yengil: muharrir, Python va o'qituvchi qismi faqat kerak bo'lganda yuklanadi.
+// O'quvchining PIN sahifasi yengil: muharrir, Python, o'qituvchi qismi va boshqa ochiq sahifalar faqat kerak bo'lganda yuklanadi.
 const StudentGame = lazy(() => import('./student/GamePage'));
 const TeacherApp = lazy(() => import('./teacher/TeacherApp'));
+const DiscoverPage = lazy(() => import('./site/DiscoverPage'));
+const LearnPage = lazy(() => import('./site/LearnPage'));
 
 function Pages() {
   return (
@@ -15,6 +17,8 @@ function Pages() {
         <Routes>
           <Route path="/" element={<JoinPage />} />
           <Route path="/oyin" element={<StudentGame />} />
+          <Route path="/kashf-etish" element={<DiscoverPage />} />
+          <Route path="/organish" element={<LearnPage />} />
           <Route path="*" element={<TeacherApp />} />
         </Routes>
       </Suspense>

@@ -1,9 +1,11 @@
 package uz.kodoyini.common;
 
 import io.lettuce.core.ClientOptions;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.concurrent.Executor;
+import java.util.random.RandomGenerator;
 import org.springframework.boot.data.redis.autoconfigure.LettuceClientOptionsBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,6 +24,12 @@ class InfraConfig {
     @Bean
     Clock clock() {
         return Clock.tickMillis(ZoneOffset.UTC);
+    }
+
+    /** Savol va javoblar tartibi, sayt beradigan taxalluslar: oldindan bilib bo'lmasin. */
+    @Bean
+    RandomGenerator random() {
+        return new SecureRandom();
     }
 
     /** @Scheduled vazifalar va kechiktirilgan ishlar. */

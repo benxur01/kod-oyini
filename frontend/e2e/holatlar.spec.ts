@@ -77,7 +77,7 @@ test("uzilgan paytda savol almashsa, qaytganda yangi savol ochiladi", async ({ r
   await sevara.page.context().setOffline(true);
   await sevara.press('Javobni yuborish');
   await jasur.skip();
-  await teacher.press('Vaqtni tugatish');
+  await teacher.press('Savolni tugatish');
   await expect(teacher.page.getByText('1 tasi javob yubormadi')).toBeVisible();
   await teacher.press('Reytingni ochish');
   await teacher.press('Keyingi savol');
@@ -170,7 +170,7 @@ test("o'quvchini chiqarish va xonani qulflash", async ({ room }) => {
 test("o'qituvchi vaqtni tugatsa yozilgan kod o'zi ketadi, tegilmagan kod ketmaydi", async ({ room }) => {
   const [teacher, sevara, jasur] = await question(room, ['Sevara', 'Jasur']) as [Teacher, Student, Student];
   await sevara.type(teacher.tasks[0]!.solution);
-  await teacher.press('Vaqtni tugatish');
+  await teacher.press('Savolni tugatish');
   await expect(sevara.heading("To'g'ri!")).toBeVisible();
   await expect(jasur.heading("Javob yo'q")).toBeVisible();
   await expect(teacher.page.locator('.statbar__num')).toHaveText(['1', '0', '1']);
@@ -268,7 +268,7 @@ test("parolni tiklash va ikki oynada bir vaqtda yangilash", async ({ room }) => 
   room.expected.push(/401/);
   const teacher = await room.teacher();
   const { page } = teacher;
-  await page.getByRole('button', { name: 'Chiqish' }).click();
+  await teacher.signOut();
   await page.getByRole('button', { name: 'Parolni unutdim' }).click();
   await page.getByLabel('Email').fill(teacher.email);
   await page.getByRole('button', { name: 'Havolani yuborish' }).click();
@@ -399,7 +399,7 @@ test("hisobot o'chiriladi, savollar qoladi", async ({ room }) => {
   await expect(page.getByText('1 tasi')).toHaveCount(0);
   await teacher.press('Reytingni ochish');
   await teacher.press("G'oliblarni ko'rsatish");
-  await teacher.press('Hisobotni ochish');
+  await teacher.press("Hisobotni ko'rish");
   await expect(page.getByRole('heading', { name: 'Hisobot: Sinov' })).toBeVisible();
   const path = page.url();
   await teacher.press("Hisobotni o'chirish");

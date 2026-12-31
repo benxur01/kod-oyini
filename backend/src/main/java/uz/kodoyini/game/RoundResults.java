@@ -5,6 +5,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import uz.kodoyini.game.GameEvent.AnswerStat;
+import uz.kodoyini.game.GameEvent.CorrectAnswer;
+import uz.kodoyini.game.GameEvent.HostReveal;
 import uz.kodoyini.game.GameEvent.PlayerPodium;
 import uz.kodoyini.game.GameEvent.PlayerResult;
 import uz.kodoyini.game.GameEvent.Podium;
@@ -13,6 +17,9 @@ import uz.kodoyini.game.GameEvent.Reveal;
 import uz.kodoyini.game.GameEvent.ScoreRow;
 import uz.kodoyini.game.GameEvent.Scoreboard;
 import uz.kodoyini.game.GameEvent.StreakRow;
+import uz.kodoyini.quiz.Answer;
+import uz.kodoyini.quiz.PointsMode;
+import uz.kodoyini.quiz.TaskContent;
 import uz.kodoyini.submission.Scoring;
 import uz.kodoyini.submission.Submission;
 import uz.kodoyini.submission.SubmissionStatus;
@@ -60,6 +67,33 @@ final class RoundResults {
                 byStatus[SubmissionStatus.UNGRADED.ordinal()]);
     }
 
+    /** O'qituvchi uchun: sonlar, yechim va test savolida har javobni nechta o'quvchi tanlagani. */
+    HostReveal hostReveal() {
+        Reveal r = reveal();
+        TaskContent content = task.getContent();
+        return new HostReveal(r.index(), r.correct(), r.partial(), r.wrong(), r.skipped(), r.missing(), r.ungraded(),
+                content.solution(), content.type().isChoice() ? answerStats(content.answers()) : null);
+    }
+
+    private List<AnswerStat> answerStats(List<Answer> answers) {
+        int[] counts = new int[answers.size()];
+        for (Player player : players) {
+            Submission s = submissions.get(player.getId());
+            if (s != null && s.getAnswer() != null) {
+                counts[s.getAnswer()]++;
+            }
+        }
+        return IntStream.range(0, counts.length)
+                .mapToObj(i -> new AnswerStat(answers.get(i).text(), answers.get(i).correct(), counts[i])).toList();
+    }
+
+    private List<CorrectAnswer> correctAnswers() {
+        TaskContent content = task.getContent();
+        return !content.type().isChoice() ? null : IntStream.range(0, content.answers().size())
+                .filter(content::isCorrect)
+                .mapToObj(i -> new CorrectAnswer(i, content.answers().get(i).text())).toList();
+    }
+
     /** Savol yopilgandan keyin kirgan va javob yuborishga ulgurmagan o'quvchida null. */
     PlayerResult resultOf(Player player) {
         Submission s = submissions.get(player.getId());
@@ -68,12 +102,15 @@ final class RoundResults {
         }
         SubmissionStatus status = s == null ? null : s.getStatus();
         int points = pointsOf(player);
-        int bonus = status == SubmissionStatus.CORRECT ? Scoring.streakBonus(player.getStreak()) : 0;
+        PointsMode pointsMode = task.getContent().points();
+        int bonus = status == SubmissionStatus.CORRECT && pointsMode != PointsMode.NONE
+                ? Scoring.streakBonus(player.getStreak()) : 0;
         int position = ordered.indexOf(player);
         return new PlayerResult(PlayerResult.statusOf(status), s == null ? 0 : s.getPassed(), task.testCount(),
                 points - bonus, bonus, points, player.getStreak(), player.getScore(), position + 1,
                 rankChange(player, position), position == 0 ? null : ordered.get(position - 1).getNickname(),
-                Ranking.pointsToNext(ordered, position));
+                Ranking.pointsToNext(ordered, position), pointsMode, s == null ? null : s.getAnswer(),
+                correctAnswers());
     }
 
     Scoreboard scoreboard() {

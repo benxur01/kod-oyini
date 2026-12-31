@@ -25,11 +25,11 @@ async function download(page: Page): Promise<{ name: string; rows: string[][] }>
 test("qabul: o'qituvchi o'z o'yinini tuzadi, o'ynaydi va hisobotni yuklab oladi", async ({ room }) => {
   const teacher = await room.teacher();
   const { page } = teacher;
-  const editor = await teacher.createEmptyQuiz("Mening o'yinim");
-  await expect(page.getByRole('button', { name: 'Boshlash' })).toBeDisabled();
-  await editor.press("Birinchi savolni qo'shish");
-  await expect(page.getByText("Qoralama: savol hali o'yinga qo'shilmagan")).toBeVisible();
-  await expect(page.getByLabel('Savol nomi')).toBeFocused();
+  const editor = await teacher.createBlankQuiz();
+  await expect(page.getByLabel('Savol', { exact: true })).toBeFocused();
+  await editor.rename("Mening o'yinim");
+  // Birinchi savol bo'sh test bo'lib turibdi, u kod savoliga aylantiriladi: yo'qoladigan narsa yo'q, so'ralmaydi
+  await page.getByLabel('Savol turi').selectOption('Kod yozish');
   await page.getByLabel('Savol nomi').fill('Ikki baravar');
   await page.getByLabel('Shart').fill('double(n) sonni ikkiga ko\'paytirib qaytarsin.');
   await editor.code("Boshlang'ich kod", 'def double(n):\n    pass');
@@ -61,15 +61,16 @@ test("qabul: o'qituvchi o'z o'yinini tuzadi, o'ynaydi va hisobotni yuklab oladi"
   await expect(panel.getByText("Yechim hamma testdan o'tdi: 3 / 3")).toBeVisible({ timeout: 30_000 });
   await expect(panel.getByText('Natija eskirgan')).toHaveCount(0);
 
-  await editor.press("Savol qo'shish");
+  await editor.add('Kod yozish');
+  await expect(page.getByLabel('Savol nomi')).toBeFocused();
   await page.getByLabel('Savol nomi').fill('=Salomlashish');
   await page.getByLabel('Shart').fill('greet(name) salomlashuvni qaytarsin.');
   await editor.code('Namuna test', 'print(greet("Ali"))');
   await page.getByLabel('Namuna testning kutilgan natijasi').fill('Salom, Ali');
   await editor.code('Yechim', GREET);
   await editor.hiddenTest(1, 'print(greet("MAXFIYISM"))', 'Salom, MAXFIYISM');
-  // Saqlanishini kutmasdan boshlanadi: oxirgi tahrir baribir o'yinga kiradi
-  await editor.press('Boshlash');
+  // Saqlanishini kutmasdan: oxirgi tahrir baribir o'yinga kiradi
+  await editor.start();
   await teacher.readPin();
 
   const students = [];
@@ -108,12 +109,15 @@ test("qabul: o'qituvchi o'z o'yinini tuzadi, o'ynaydi va hisobotni yuklab oladi"
   await teacher.press("2-o'rinni ochish");
   await teacher.press("G'olibni ochish");
   const { gameId } = teacher;
-  await teacher.press('Hisobotni ochish');
+  await expect(page.locator('.yakunlov__son dd')).toHaveText(['50%', '1-savol: Ikki baravar']);
+  await teacher.press("Hisobotni ko'rish");
   await expect(page.getByRole('heading', { name: "Hisobot: Mening o'yinim" })).toBeVisible();
 
   const report = await teacher.api<Report>('GET', `/api/games/${gameId}/report`);
   expect(report.finishedAt).not.toBeNull();
-  await expect(page.locator('.tile__num')).toHaveText(['3', '2', '50%', '1-savol']);
+  await expect(page.locator('.halqa b')).toHaveText('50%');
+  await expect(page.locator('.umumiy__sonlar dd').nth(1)).toHaveText('2');
+  await page.getByRole('tab', { name: 'Ishtirokchilar' }).click();
   const scores = report.players.map(player => String(player.score));
   await expect(page.locator('.table tbody tr')).toHaveCount(3);
   await expect(page.locator('.table tbody th')).toHaveText(['Madina', 'Jasur', 'Sevara']);
@@ -141,9 +145,10 @@ test("qabul: o'qituvchi o'z o'yinini tuzadi, o'ynaydi va hisobotni yuklab oladi"
   ]);
 
   // Yakunlangan o'yin hisobotlar ro'yxatida, davom etayotganlar orasida esa yo'q
-  await editor.press('Hisobotlar');
-  await page.getByRole('link', { name: /Mening o'yinim.*3 o'quvchi, 2 ta savol/ }).click();
-  await expect(page.locator('.tile__num').first()).toHaveText('3');
+  await page.getByRole('link', { name: 'Hisobotlar' }).click();
+  await expect(page.locator('.reportrow td').nth(1)).toHaveText('3');
+  await page.getByRole('link', { name: "Mening o'yinim" }).click();
+  await expect(page.locator('.umumiy__sonlar dd').first()).toHaveText('3');
   await page.goto('/oqituvchi');
   await expect(page.getByText("Oxirgi o'yin: bugun")).toBeVisible();
   await expect(page.getByText("Davom etayotgan o'yin")).toHaveCount(0);
@@ -181,7 +186,7 @@ test("internet uzilsa ham, sahifa yangilansa ham yozilgani yo'qolmaydi", async (
     window.fetch = (url, options) => options?.method === 'PUT' ? Promise.reject(new TypeError('uzildi')) : send(url, options);
   });
   await page.getByLabel('Shart').fill('Saqlanmay qolgan shart');
-  await editor.press("Savol qo'shish");
+  await editor.add('Kod yozish');
   await page.getByLabel('Savol nomi').fill('Yarim savol');
   await editor.open('Uzilganda yozilgan');
   await expect(page.getByText("Oxirgi o'zgarish saqlanmadi")).toBeVisible();
@@ -199,8 +204,8 @@ test("internet uzilsa ham, sahifa yangilansa ham yozilgani yo'qolmaydi", async (
   expect(tasks[0]!.statement).toBe('Saqlanmay qolgan shart');
 
   // Qoralama bilan chiqishda so'raladi, brauzerning "Orqaga" tugmasida ham
-  const dialog = page.getByRole('dialog', { name: "Saqlanmagan o'zgarish bor" });
-  await editor.press("O'yinlarim");
+  const dialog = page.getByRole('dialog', { name: 'Tugallanmagan savol bor' });
+  await editor.press('Yopish');
   await expect(dialog).toContainText('3-savol saqlanmagan.');
   await dialog.getByRole('button', { name: 'Qolish' }).click();
   await page.goBack();
@@ -211,9 +216,9 @@ test("internet uzilsa ham, sahifa yangilansa ham yozilgani yo'qolmaydi", async (
   await expect(page.getByLabel('Savol nomi')).toHaveValue('Yarim savol');
 
   // Hisobdan chiqilsa, umumiy kompyuterda yechim qolib ketmaydi
-  await editor.press("O'yinlarim");
+  await editor.press('Yopish');
   await dialog.getByRole('button', { name: 'Baribir chiqish' }).click();
-  await editor.press('Chiqish');
+  await teacher.signOut();
   await page.getByRole('dialog', { name: 'Saqlanmagan savollar bor' }).getByRole('button', { name: "O'chirib chiqish" }).click();
   await expect(page.getByRole('heading', { name: 'Xush kelibsiz' })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
@@ -229,7 +234,7 @@ test("chegaradan oshgan matn maydonida ko'rinadi, darhol chiqilsa ham oxirgi tah
   await expect(editor.saveState).toHaveText("Saqlanmadi: 1-savolni to'g'rilang");
   await expect(page.getByLabel('Savol nomi')).toHaveValue('a'.repeat(95));
   await page.getByLabel('Savol nomi').fill('Tezkor <b>nom</b>');
-  await editor.press("O'yinlarim");
+  await editor.press('Yopish');
   await expect(page.getByRole('heading', { name: "O'yinlarim" })).toBeVisible();
   await teacher.loadTasks('Sinov');
   expect(teacher.tasks[0]!.title).toBe('Tezkor <b>nom</b>');
@@ -288,31 +293,30 @@ test("tartib va o'chirish: sichqoncha, klaviatura, tugmalar", async ({ room }) =
   await page.keyboard.press('ArrowDown');
   await expect(editor.names).toHaveText(['Birinchi klass', 'Hisoblagich', 'Bank hisobi']);
   await editor.open('Hisoblagich');
-  await editor.press('Savolni yuqoriga surish');
-  await expect(page.getByRole('button', { name: 'Savolni yuqoriga surish' })).toBeDisabled();
+  await editor.press('Savolni oldinga surish');
+  await expect(page.getByRole('button', { name: 'Savolni oldinga surish' })).toBeDisabled();
   await editor.saved();
   await expect.poll(order).toEqual(['Hisoblagich', 'Birinchi klass', 'Bank hisobi']);
 
-  await editor.press("Savolni o'chirish");
+  await editor.press("O'chirish");
   const dialog = page.getByRole('dialog', { name: '"Hisoblagich" o\'chirilsinmi?' });
   await dialog.getByRole('button', { name: 'Qoldirish' }).click();
   await expect(editor.names).toHaveCount(3);
-  await editor.press("Savolni o'chirish");
+  await editor.press("1-savolni o'chirish");
   await dialog.getByRole('button', { name: "O'chirish" }).click();
   await expect(editor.names).toHaveText(['Birinchi klass', 'Bank hisobi']);
   await expect(page.getByLabel('Savol nomi')).toHaveValue('Birinchi klass');
 
-  await editor.press('Tayyor topshiriqlar');
-  await page.getByRole('checkbox', { name: 'Hisoblagich', exact: true }).check();
   await editor.press("Qo'shish");
+  await page.getByRole('tab', { name: 'Tayyor topshiriqlar' }).click();
+  await page.getByRole('checkbox', { name: 'Hisoblagich', exact: true }).check();
+  await editor.press("Tanlanganlarni qo'shish");
   await expect(editor.names).toHaveText(['Birinchi klass', 'Bank hisobi', 'Hisoblagich']);
   await page.reload();
   await expect(editor.names).toHaveText(['Birinchi klass', 'Bank hisobi', 'Hisoblagich']);
 
-  await editor.press("O'yin nomini o'zgartirish");
-  await page.getByLabel('Nomi', { exact: true }).fill('Yangi nom');
-  await editor.press('Saqlash');
-  await expect(page.getByRole('heading', { name: 'Yangi nom' })).toBeVisible();
+  await editor.rename('Yangi nom');
+  await editor.press('Sozlamalar');
   await editor.press("O'yinni o'chirish");
   await page.getByRole('dialog', { name: "O'yin o'chirilsinmi?" }).getByRole('button', { name: "O'chirish" }).click();
   await expect(page.getByRole('heading', { name: "Hali o'yin yo'q" })).toBeVisible();

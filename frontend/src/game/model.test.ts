@@ -6,16 +6,16 @@ import { initialModel, reduce, type Action, type Model } from './model';
 const T0 = '2026-12-29T18:00:00Z';
 const T1 = '2026-12-29T18:02:00Z';
 const task: PublicTask = {
-  id: 't1', title: 'Bank hisobi', statement: 'Shart', starterCode: 'pass', sampleCheck: 'print(1)', sampleOutput: '1', timeLimitSeconds: 120,
+  id: 't1', type: 'CODE', points: 'STANDARD', title: 'Bank hisobi', statement: 'Shart', starterCode: 'pass', sampleCheck: 'print(1)', sampleOutput: '1', timeLimitSeconds: 120,
 };
 const round: RoundResult = {
   status: 'CORRECT', passed: 1, total: 1, basePoints: 900, streakBonus: 100, points: 1000, streak: 2, score: 1900, rank: 1, rankChange: 1,
-  nextNickname: null, pointsToNext: null,
+  nextNickname: null, pointsToNext: null, pointsMode: 'STANDARD', answer: null, correctAnswers: null,
 };
 
 const response = (over: Partial<StateResponse> = {}): StateResponse => ({
   gameId: 'g', quizTitle: 'Klass', pin: '482913', status: 'LOBBY', index: -1, total: 2, locked: false, serverTime: T0,
-  startsAt: null, endsAt: null, task: null, seq: 5, me: null, host: null, ...over,
+  startsAt: null, endsAt: null, task: null, seq: 5, hasCode: true, me: null, host: null, ...over,
 });
 const student = (over: Partial<StateResponse> = {}) =>
   response({ me: { playerId: 'p', nickname: 'Sevara', score: 0, streak: 0, submitted: false, result: null }, ...over });
@@ -24,7 +24,7 @@ const teacher = (over: Partial<StateResponse> = {}) =>
   response({
     host: {
       players: [{ ...player, score: 700 }], submitted: 0, gradedCount: 0, reveal: null, scoreboard: null, joinCode: 'kod', joinAddress: null,
-      judgeWorking: true,
+      judgeWorking: true, settings: { showText: true, shuffleTasks: false, shuffleAnswers: false, autoplay: false, giveNicknames: false }, nextAt: null, quizId: 'q',
     }, ...over,
   });
 
@@ -33,7 +33,7 @@ const event = (channel: Incoming['channel'], type: string, seq: number, data: ob
 const snapshot = (value: StateResponse): Action => ({ type: 'snapshot', response: value });
 const run = (...actions: Action[]): Model => actions.reduce(reduce, initialModel);
 
-const countdown = (seq: number, index = 0) => event('game', 'COUNTDOWN', seq, { index, total: 2, title: 'Bank hisobi', startsAt: T0 });
+const countdown = (seq: number, index = 0) => event('game', 'COUNTDOWN', seq, { index, total: 2, title: 'Bank hisobi', startsAt: T0, task: { type: 'CODE', points: 'STANDARD', title: 'Bank hisobi' } });
 const question = (seq: number, index = 0) => event('game', 'QUESTION', seq, { index, total: 2, startsAt: T0, endsAt: T1, task });
 
 describe('bosqichlar', () => {
@@ -85,6 +85,19 @@ describe('bosqichlar', () => {
     expect(model.state?.host?.players.map(p => [p.nickname, p.score, p.ready])).toEqual([['Sevara', 700, true], ['Jasur', 0, false]]);
   });
 
+  it("test savolining matni sanoqda keladi, savol ochilgach o'rnini savolning o'zi oladi", () => {
+    const intro = { type: 'QUIZ', points: 'DOUBLE', title: 'Qaysi?', statement: 'Qaysi?', introSeconds: 5 };
+    const opened = { id: 't2', type: 'QUIZ', points: 'DOUBLE', title: 'Qaysi?', statement: 'Qaysi?', codeBlock: '', answers: ['a', 'b'], timeLimitSeconds: 20 };
+    let model = run(snapshot(student({ hasCode: false })), event('game', 'COUNTDOWN', 6, { index: 0, total: 1, title: 'Qaysi?', startsAt: T0, task: intro }));
+    expect(model.state).toMatchObject({ intro, task: null, hasCode: false });
+    model = reduce(model, event('game', 'QUESTION', 7, { index: 0, total: 1, startsAt: T0, endsAt: T1, task: opened }));
+    expect(model.state).toMatchObject({ intro: null, task: opened });
+  });
+
+  it("lobbida turganda kod savoli qo'shilgan bo'lsa, buni sanoq aytadi", () => {
+    expect(run(snapshot(student({ hasCode: false })), countdown(6)).state?.hasCode).toBe(true);
+  });
+
   it('chiqarildi', () => {
     expect(run(snapshot(student()), event('result', 'KICKED', 5, {})).kicked).toBe(true);
   });
@@ -94,7 +107,7 @@ describe('bosqichlar', () => {
     expect(run(snapshot(student({ status: 'SCOREBOARD', me: { ...me, result: round } }))).state?.me).toMatchObject({ round, podium: null });
     const podium = { rank: 2, score: 5, players: 3, pointsToNext: 1 };
     expect(run(snapshot(student({ status: 'FINISHED', me: { ...me, result: podium } }))).state?.me).toMatchObject({ round: null, podium });
-    expect(run(snapshot(student({ status: 'COUNTDOWN', task: { title: 'Nomi' } }))).state).toMatchObject({ title: 'Nomi', task: null });
+    expect(run(snapshot(student({ status: 'COUNTDOWN', task: { type: 'CODE', points: 'STANDARD', title: 'Nomi' } }))).state).toMatchObject({ title: 'Nomi', task: null, intro: { title: 'Nomi' } });
   });
 });
 
@@ -163,5 +176,36 @@ describe('tartib raqami', () => {
   it("boshqa savolga berilgan javob joriy savolni yopmaydi", () => {
     const model = run(snapshot(student({ status: 'QUESTION', index: 0, task, seq: 7 })), { type: 'submitted', taskId: 'eski' });
     expect(model.state?.me?.submitted).toBe(false);
+  });
+});
+
+describe('xona sozlamalari', () => {
+  const hidden = { id: 't1', type: 'QUIZ', points: 'STANDARD', title: '', answers: ['', '', ''], timeLimitSeconds: 20, textHidden: true };
+  const full: PublicTask = { id: 't1', type: 'QUIZ', points: 'STANDARD', title: 'Qaysi?', statement: 'Qaysi?', codeBlock: 'x = 1', answers: ['a', 'b', 'c'], timeLimitSeconds: 20 };
+  const intro = { type: 'QUIZ', points: 'STANDARD', title: '', introSeconds: 5, textHidden: true };
+  const reading = (seq: number) => event('game', 'COUNTDOWN', seq, { index: 0, total: 2, title: '', startsAt: T0, task: intro });
+  const opened = (seq: number) => event('game', 'QUESTION', seq, { index: 0, total: 2, startsAt: T0, endsAt: T1, task: hidden });
+
+  it("matn yashirilgan: telefonda bo'sh, proyektor to'lig'ini alohida oladi", () => {
+    const phone = run(snapshot(student()), reading(6), opened(7));
+    expect(phone.state).toMatchObject({ title: '', task: { statement: '', codeBlock: '', answers: ['', '', ''], textHidden: true } });
+    expect(run(snapshot(student({ status: 'QUESTION', index: 0, task: hidden as unknown as PublicTask }))).state?.task).toMatchObject({ statement: '', codeBlock: '' });
+
+    let projector = run(snapshot(teacher()), reading(6), event('host', 'TASK', 6, { task: { ...intro, title: 'Qaysi?', statement: 'Qaysi?', textHidden: undefined } }));
+    expect(projector.state).toMatchObject({ title: 'Qaysi?', intro: { statement: 'Qaysi?', introSeconds: 5 }, task: null });
+    projector = [opened(7), event('host', 'TASK', 7, { task: full })].reduce(reduce, projector);
+    expect(projector.state).toMatchObject({ title: 'Qaysi?', intro: null, task: full });
+    expect(projector.gap).toBe(false);
+  });
+
+  it("avtomatik davom etish vaqti keyingi bosqichda o'chadi", () => {
+    const settings = { showText: true, shuffleTasks: false, shuffleAnswers: false, autoplay: true, giveNicknames: false };
+    let model = run(snapshot(teacher({ status: 'REVEAL', index: 0 })), event('host', 'SETTINGS', 5, { settings, nextAt: T1 }));
+    expect(model.state?.host).toMatchObject({ settings, nextAt: Date.parse(T1) });
+    model = reduce(model, event('game', 'SCOREBOARD', 6, { top: [], streaks: [] }));
+    expect(model.state?.host).toMatchObject({ settings, nextAt: null });
+    // Kimdir kirsa bosqich ham, vaqt ham o'zgarmaydi
+    model = [event('host', 'SETTINGS', 6, { settings, nextAt: T1 }), event('game', 'LOBBY', 7, { playerCount: 1, locked: false })].reduce(reduce, model);
+    expect(model.state?.host?.nextAt).toBe(Date.parse(T1));
   });
 });

@@ -7,7 +7,8 @@
 
 /* Katta oyna: "Yangi o'yin" */
 .modal__box--wide { width: min(100%, 44rem); max-height: calc(100dvh - 2 * var(--s4)); grid-template-rows: auto minmax(0, 1fr); }
-.modal__form { display: grid; gap: var(--s4); min-height: 0; grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+.modal__form { display: grid; gap: var(--s4); min-height: 0; }
+.modal__form--picker { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .picker { min-height: 0; overflow: auto; border: var(--line) solid var(--ink); border-radius: var(--radius); background: var(--calm); }
 .picker__lesson + .picker__lesson { border-top: 2px solid var(--ink); }
 .picker__head { background: var(--white); font-weight: 800; }
@@ -36,51 +37,12 @@
 .editor__plain { display: block; width: 100%; padding: .6em 1em; border: 0; outline: 0; resize: vertical; background: none; color: inherit; font-family: var(--font-code); font-size: 1rem; line-height: 1.6; white-space: pre; }
 .editor:has(.editor__plain:focus-visible) { box-shadow: 0 0 0 4px var(--yellow), 0 0 0 7px var(--ink); }
 .stage__failure { flex: 1 1 100%; }
+[inert]:not(body) { opacity: .6; }
 
 /* Belgili kichik tugma */
 .iconbtn { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 3px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
 .iconbtn:hover:not(:disabled) { background: var(--yellow); border-color: var(--ink); }
 .iconbtn:disabled { color: #8A909A; cursor: not-allowed; }
-
-/* Muharrir */
-.edbar__title { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
-.edbar__name { min-width: 0; overflow-wrap: anywhere; }
-.save .spinner { width: 1em; height: 1em; }
-.ed__wide { grid-column: 1 / -1; }
-.edform { scroll-margin-top: 8.5rem; }
-.edform__fields { display: grid; gap: var(--s5); grid-template-columns: minmax(0, 1fr); }
-[inert] { opacity: .6; }
-.edform .editor--live .cm-content { min-height: 4.8em; }
-.edform .field[data-invalid] .editor { border-color: var(--bad-text); }
-.edform textarea.mono { font-size: var(--fs-code); font-weight: 500; }
-.qrow { display: flex; align-items: center; border-radius: 12px; }
-.qrow .qitem { flex: 1; min-width: 0; }
-.qitem__name { min-width: 0; overflow-wrap: anywhere; }
-.qitem__mark { margin-left: auto; display: grid; }
-.qitem__mark--bad { color: var(--bad-text); }
-.qgrip { flex: none; display: grid; place-items: center; width: 32px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: grab; touch-action: none; }
-.qgrip:hover { color: var(--ink); background: var(--calm); }
-.qrow.is-dragged { background: var(--yellow); }
-.qrow.is-dragged .qgrip { cursor: grabbing; }
-.qlist > .link { justify-self: start; }
-.choice { align-items: flex-start; font-weight: 600; }
-.choice > .icon { margin-top: .1em; }
-.hidtest h4 { margin: 0; }
-.hidtest__output { white-space: pre-wrap; overflow-wrap: anywhere; }
-.checked { display: grid; gap: var(--s3); }
-.checked__test { display: grid; gap: var(--s2); min-width: 0; }
-.checked .output { padding: var(--s2) var(--s3); font-size: .875rem; max-height: 14rem; overflow: auto; }
-.checked.is-outdated { opacity: .55; }
-.modal__form--picker { grid-template-rows: auto minmax(0, 1fr) auto auto; }
-/* Telefonda panel ekranning choragini doim band qilib turmasin */
-@media (max-width: 767px) { .edbar { position: static; } .edform { scroll-margin-top: var(--s4); } }
-@media (min-width: 1024px) {
-  .ed { grid-template-columns: 16.5rem minmax(0, 1fr) 17.5rem; }
-  .ed--bosh { grid-template-columns: 16.5rem minmax(0, 1fr); }
-  /* Uzun ro'yxat va natijalar o'z ichida aylanadi, sahifa bilan birga ketib qolmaydi. Chetdagi joy soya uchun. */
-  .edside, .qlist { max-height: calc(100dvh - 7rem); overflow-y: auto; scrollbar-width: thin; }
-  .edside { padding: 0 var(--drop) var(--drop) 0; }
-}
 
 /* Davom etayotgan o'yin */
 .opengames { display: grid; gap: var(--s4); }
@@ -89,11 +51,6 @@
 .opengame__pin .display { font-size: 1.5rem; white-space: nowrap; }
 
 /* Hisobotlar */
-.reports { display: grid; gap: var(--s4); }
-.reportrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); color: inherit; text-decoration: none; transition: transform var(--fast) var(--ease); }
-.reportrow:hover { transform: translate(-2px, -2px); background: #FFF6D2; }
-.reportrow__name { flex: 1 1 14rem; min-width: 0; font-weight: 800; font-size: var(--fs-l); overflow-wrap: anywhere; }
-.reportrow__info { font-size: var(--fs-s); font-weight: 600; }
 .tile { min-width: 0; overflow-wrap: anywhere; }
 .tile__num { font-size: clamp(1.25rem, 5.5vw, 1.75rem); white-space: nowrap; }
 .table thead th { padding: 0; }
@@ -101,7 +58,7 @@
 .table__sort:hover { color: var(--yellow); }
 .table .num .table__sort { justify-content: flex-end; }
 .table__sort:focus-visible { outline-color: var(--yellow); outline-offset: -4px; }
-.table tbody th { max-width: 22rem; white-space: normal; overflow-wrap: anywhere; }
+.table tbody th { min-width: 10rem; max-width: 22rem; white-space: normal; overflow-wrap: anywhere; }
 
 /* O'yin paytidagi o'quvchilar ro'yxati */
 .roster { grid-template-rows: minmax(0, 1fr) auto auto; }
@@ -114,3 +71,33 @@
 .roster__off { position: relative; display: grid; margin-left: auto; color: var(--bad-text); }
 [data-yuza='proyektor'] .modal__box--wide { width: min(100%, 90rem); }
 [data-yuza='proyektor'] .roster__list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+
+/* Sayt menyusi. Tor ekranda besh band ikkinchi qatorda: belgi va kichik yozuv, kompyuterda bir qatorda */
+/* Orqadagi bezak stikerlar menyu ustiga chiqmasin */
+.topbar { position: relative; z-index: 5; }
+.topbar__in { flex-wrap: wrap; gap: var(--s2) var(--s4); }
+.topbar .btn { min-height: 44px; padding-inline: .8em; white-space: nowrap; --line: 3px; --drop: 3px; }
+.topbar__menu { flex: 1 0 100%; order: 1; min-width: 0; }
+.topbar__nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.topbar__link { display: flex; align-items: center; gap: .5em; min-height: 44px; padding: 0 .7em; border: 3px solid transparent; border-radius: 12px; color: inherit; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.topbar__link:hover { background: var(--yellow); }
+.topbar__link[aria-current] { background: var(--lime); border-color: var(--ink); }
+.topbar .btn[aria-current] { --bg: var(--lime); }
+.topbar__nav .topbar__link { flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 0; border-width: 2px; font-size: clamp(.625rem, 3vw, .8125rem); line-height: 1.2; }
+.topbar__user { margin-left: auto; min-width: 0; }
+@media (max-width: 479px) { .topbar__royxat { display: none; } .topbar__in { padding-block: var(--s2); padding-inline: var(--s3); } }
+@media (min-width: 1024px) {
+  .topbar__in { flex-wrap: nowrap; }
+  .topbar__menu { flex: 0 1 auto; order: 0; }
+  .topbar__nav { display: flex; gap: var(--s1); }
+  .topbar__nav .topbar__link { flex-direction: row; gap: .5em; min-height: 44px; padding: 0 .7em; border-width: 3px; font-size: var(--fs-m); }
+}
+/* Oraliq kenglikda belgilarga joy yetmaydi, yozuvlar qoladi */
+@media (min-width: 1024px) and (max-width: 1199px) { .topbar__nav .icon { display: none; } .topbar__nav .topbar__link { padding-inline: .5em; } }
+
+/* Tayyor savollar ro'yxati */
+.lessons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--s6); }
+.lesson { display: grid; gap: var(--s2); align-content: start; }
+.lesson__title { font-size: 1.25rem; overflow-wrap: anywhere; }
+.lesson__tasks { display: grid; gap: var(--s1); margin-top: var(--s1); padding-left: 1.5em; list-style: decimal; font-weight: 600; }
+.lesson__tasks li { overflow-wrap: anywhere; }

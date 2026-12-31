@@ -1,4 +1,4 @@
-import type { HostReveal, Podium, PodiumResult, PublicTask, RoundResult, Scoreboard } from '../api/types';
+import type { GameSettings, HostReveal, IntroTask, Podium, PodiumResult, PublicTask, RoundResult, Scoreboard } from '../api/types';
 
 /** STOMP hodisalari, docs/api.md dagi jadvaldan. Bir xil `type` har kanalda boshqa ma'lumot bilan keladi. */
 
@@ -19,10 +19,10 @@ export interface LobbyPlayer {
 
 export type GameEvent =
   | Envelope<'LOBBY', { playerCount: number; locked: boolean }>
-  | Envelope<'COUNTDOWN', { index: number; total: number; title: string; startsAt: string }>
+  | Envelope<'COUNTDOWN', { index: number; total: number; title: string; startsAt: string; task: IntroTask }>
   | Envelope<'QUESTION', { index: number; total: number; startsAt: string; endsAt: string; task: PublicTask }>
   | Envelope<'GRADING', { index: number }>
-  | Envelope<'REVEAL', Omit<HostReveal, 'solution'>>
+  | Envelope<'REVEAL', Omit<HostReveal, 'solution' | 'answers'>>
   | Envelope<'SCOREBOARD', Scoreboard>
   | Envelope<'PODIUM', Podium>
   | Envelope<'FINISHED', { reason: 'ENDED' | 'IDLE' }>;
@@ -31,7 +31,10 @@ export type HostEvent =
   | Envelope<'LOBBY', { players: LobbyPlayer[]; locked: boolean }>
   | Envelope<'ANSWER_COUNT', { submitted: number; players: number }>
   | Envelope<'GRADING', { graded: number; submitted: number; delayed: boolean }>
-  | Envelope<'REVEAL', HostReveal>;
+  | Envelope<'REVEAL', HostReveal>
+  /** Savol matni telefonlarga yuborilmaydigan xonada: to'liq savol faqat shu yerda */
+  | Envelope<'TASK', { task: PublicTask | IntroTask }>
+  | Envelope<'SETTINGS', { settings: GameSettings; nextAt: string | null }>;
 
 export type ResultEvent =
   | Envelope<'REVEAL', RoundResult>

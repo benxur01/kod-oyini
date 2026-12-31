@@ -5,8 +5,10 @@ Java 25, Spring Boot 4.2, PostgreSQL 18, Redis 8. API shartnomasi: [`../docs/api
 Backend o'quvchi kodini o'zi ishga tushirmaydi. `APP_JUDGE` tanlaydi:
 
 - `redis` (`prod` da odatdagi): kod navbat orqali alohida serverdagi tekshiruvchiga boradi, [`../docs/judge.md`](../docs/judge.md). Tekshiruvchi ishlamasa, javoblar 60 soniyadan keyin `UNGRADED` bo'ladi.
-- `none`: hamma javob darhol `UNGRADED`.
+- `none`: hamma kod javobi darhol `UNGRADED`.
 - `fake` (`dev` va `test` da odatdagi, `prod` da server ishga tushmaydi): soxta tekshiruvchi kod matnini yechim bilan solishtiradi: teng bo'lsa hamma test o'tadi, kodda `# qisman` yozuvi bo'lsa yarmi (pastga yaxlitlanadi, shuning uchun yashirin testsiz savolda 0), aks holda hech biri. O'qituvchi "Yechimni tekshirish" ni bossa hamma test o'tadi, yechimda `# qisman` bo'lsa faqat birinchi yarmi.
+
+Bu faqat kod savollariga tegishli. Test va to'g'ri/noto'g'ri savollarini backendning o'zi baholaydi: kod savoli bo'lmagan o'yin tekshiruvchisiz ham to'liq ishlaydi.
 
 ## Ishga tushirish
 
@@ -59,7 +61,7 @@ cd backend
 | Paket | Ichida |
 | --- | --- |
 | `auth` | Ro'yxatdan o'tish, kirish, JWT, refresh token, parolni tiklash, `SecurityConfig` |
-| `quiz` | O'yinlar va savollar, tayyor 50 topshiriq, yechimni tekshirish (`SolutionCheck`) |
+| `quiz` | O'yinlar va savollar (`TaskType`, `TaskContent`), tayyor 50 topshiriq, yechimni tekshirish (`SolutionCheck`) |
 | `game` | Xona, PIN, holatlar, STOMP, `GET /state` |
 | `submission` | Javob qabul qilish, `Scoring` (ball) |
 | `judge` | Tekshiruvchi interfeysi, Redis navbati (`RedisJudge`), soxta va o'chirilgan xillari |
@@ -70,6 +72,10 @@ O'yin qanday ishlaydi:
 
 - `Game`: qaysi holatdan qayerga o'tish mumkinligi, bazasiz sof kod.
 - `GameEngine`: holatni o'zgartiradigan yagona joy. O'yin qatori qulflangan tranzaksiyada ishlaydi, hodisalar commit dan keyin ketadi.
+- `PublicTask`: savolning o'quvchiga ko'rinadigan qismi. To'g'ri javob belgisi bu turda umuman yo'q; `StudentVisibleDataTest` bir xil o'yinni har xil to'g'ri javob bilan o'ynab, natijagacha o'quvchi olgan JSON aynan bir xilligini tekshiradi.
+- `CompleteTask`: savol turiga qarab majburiy maydonlar. Bazada faqat o'ynasa bo'ladigan savol turadi.
+- `GameSettings`: xona sozlamalari (`docs/api.md`, "Xona sozlamalari"). Aralashtirish `GameEngine.start` da bir marta, natija `game_task` da. Matni yashirilgan savolni `PublicTask.forPlayers` tozalaydi: umumiy kanalga faqat shundan o'tgani boradi, to'lig'i `host` kanaliga.
+- Avtomatik davom etish: `Game.planNext` vaqtni bazaga yozadi, `GameEngine.tick` esa tugma bosilgandagi `next` ning o'zini chaqiradi, shu qulf ostida.
 - `GameClock`: muddatlar bazada, Redis'da faqat nusxasi. Redis tozalansa 5 soniya ichida bazadan tiklanadi. Server yonganda, veb-serverdan oldin, ochiq savollarga kamida 20 soniya qoldiradi: server o'chiq paytda yuborilgan javoblar yo'qolmaydi.
 - `SolutionCheck`: natijani tranzaksiyasiz va oqimni band qilmasdan kutadi. "Bir vaqtda bitta" belgisi xotirada.
 - `Sockets`: ochiq WebSocket ulanishlari. Tanilmagan, ortiqcha va huquqi tugagan ulanishlarni shu yopadi.
@@ -97,7 +103,7 @@ python3 tools/build_library.py
 
 ## Tirik serverni sinash
 
-`dev` profilida ishlab turgan serverda 1 o'qituvchi va 3 o'quvchi to'liq o'yin o'ynaydi (faqat python3 kerak). Har yangi versiyadan oldin ishga tushiring:
+`dev` profilida ishlab turgan serverda 1 o'qituvchi va 3 o'quvchi uch turdagi savollar bilan to'liq o'yin o'ynaydi (faqat python3 kerak). Har yangi versiyadan oldin ishga tushiring:
 
 ```bash
 python3 backend/tools/sinov.py --restart "docker compose restart backend"

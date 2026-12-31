@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -139,6 +140,36 @@ public abstract class IntegrationTest {
                 "solution", SOLUTION, "timeLimitSeconds", 120));
     }
 
+    /** 4 ta javobli test savoli, to'g'risi {@code correct}. Javoblarda MAXFIY yo'q: ular o'quvchiga ko'rinadi. */
+    protected static Map<String, Object> choiceInput(String question, int correct) {
+        List<Map<String, Object>> answers = List.of("list", "tuple", "dict", "set").stream()
+                .map(text -> Map.<String, Object>of("text", text, "correct", List.of("list", "tuple", "dict", "set").indexOf(text) == correct))
+                .toList();
+        return new java.util.HashMap<>(Map.of("type", "QUIZ", "points", "STANDARD", "statement", question,
+                "codeBlock", "x = [1]\nprint(type(x))", "answers", answers, "timeLimitSeconds", 20));
+    }
+
+    protected static Map<String, Object> trueFalseInput(String question, boolean correct) {
+        return new java.util.HashMap<>(Map.of("type", "TRUE_FALSE", "statement", question, "answers",
+                List.of(Map.of("text", "To'g'ri", "correct", correct), Map.of("text", "Noto'g'ri", "correct", !correct)),
+                "timeLimitSeconds", 20));
+    }
+
+    /** Berilgan savollardan o'yin (quiz). */
+    @SafeVarargs
+    protected final String quizOf(Teacher teacher, Map<String, Object>... tasks) {
+        String id = api.post("/api/quizzes", teacher, Map.of("title", "Klass metodlari")).expect(201).get("id").asString();
+        for (Map<String, Object> task : tasks) {
+            api.post("/api/quizzes/" + id + "/tasks", teacher, task).expect(201);
+        }
+        return id;
+    }
+
+    protected Reply choose(Student student, String gameTaskId, int answer) {
+        return api.post("/api/games/" + student.gameId() + "/submissions", student,
+                Map.of("gameTaskId", gameTaskId, "answer", answer));
+    }
+
     protected JsonNode game(Teacher teacher, String quizId) {
         return api.post("/api/games", teacher, Map.of("quizId", quizId)).expect(201);
     }
@@ -178,8 +209,9 @@ public abstract class IntegrationTest {
         return openQuestion(teacher, gameId);
     }
 
+    /** Test savolida 3-2-1 dan keyin yana 5 soniya faqat matn turadi. */
     protected String openQuestion(Teacher teacher, String gameId) {
-        clock.advance(Duration.ofSeconds(3));
+        clock.advance(Duration.between(clock.instant(), Instant.parse(state(gameId, teacher).get("startsAt").asString())));
         awaitStatus(teacher, gameId, "QUESTION");
         return state(gameId, teacher).get("task").get("id").asString();
     }

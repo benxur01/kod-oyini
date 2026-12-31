@@ -507,6 +507,13 @@ def _frame(command, headers):
     return command + "\n" + "".join(f"{k}:{v}\n" for k, v in headers.items()) + "\n\0"
 
 
+def answer_body(code):
+    """answers.ts, bodyOf. Test savolida kod o'rnida "javob:2" turadi (javoblar.py)."""
+    if code is None:
+        return {"skip": True}
+    return {"answer": int(code[6:])} if code.startswith("javob:") else {"code": code}
+
+
 class AnswerBox:
     """answers.ts: javob avval saqlanadi, keyin yetguncha har soniyada qayta yuboriladi."""
 
@@ -541,7 +548,7 @@ class AnswerBox:
         task.add_done_callback(self._tasks.discard)
 
     async def _send(self, answer):
-        body = {"gameTaskId": answer["taskId"], **({"skip": True} if answer["code"] is None else {"code": answer["code"]})}
+        body = {"gameTaskId": answer["taskId"], **answer_body(answer["code"])}
         started, status, result, own = time.time(), "pending", "dastur xatosi", False
         try:
             await self.device.request("POST submissions", "POST", f"/api/games/{self.game_id}/submissions", body,

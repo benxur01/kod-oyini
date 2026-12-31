@@ -9,7 +9,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Random;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,7 +22,9 @@ import uz.kodoyini.common.AppProperties;
 import uz.kodoyini.game.GameEventPublisher.Outgoing;
 import uz.kodoyini.game.GameSignals.DeadlineChanged;
 import uz.kodoyini.quiz.Task;
+import uz.kodoyini.quiz.TaskContent;
 import uz.kodoyini.quiz.TaskRepository;
+import uz.kodoyini.quiz.TaskType;
 import uz.kodoyini.submission.Progress;
 import uz.kodoyini.submission.Submission;
 import uz.kodoyini.submission.SubmissionRepository;
@@ -39,6 +44,16 @@ class EngineHarness {
     DeadlineChanged deadline;
 
     EngineHarness(int taskCount) {
+        this(IntStream.range(0, taskCount).mapToObj(i -> Fixtures.content("Savol " + i)).toList());
+    }
+
+    EngineHarness(List<TaskContent> contents) {
+        this(contents, GameSettings.DEFAULT, 1);
+    }
+
+    /** @param seed aralashtirish tasodifi */
+    EngineHarness(List<TaskContent> contents, GameSettings settings, long seed) {
+        ReflectionTestUtils.setField(game, "settings", settings);
         GameTaskRepository gameTasks = mock();
         when(gameTasks.saveAllAndFlush(any())).thenAnswer(call -> {
             Iterable<GameTask> copies = call.getArgument(0);
@@ -50,11 +65,12 @@ class EngineHarness {
 
         TaskRepository quizTasks = mock();
         List<Task> source = new ArrayList<>();
-        for (int i = 0; i < taskCount; i++) {
-            source.add(quizTask(i));
-        }
+        contents.forEach(content -> source.add(quizTask(content)));
         when(quizTasks.findByQuizIdOrderByPosition(game.getQuizId())).thenReturn(source);
-        when(quizTasks.countByQuizId(game.getQuizId())).thenReturn(taskCount);
+        when(quizTasks.countByQuizId(game.getQuizId())).thenReturn(contents.size());
+        when(quizTasks.hasType(any(), any())).thenAnswer(call -> has(contents.stream(), call.getArgument(1)));
+        when(gameTasks.hasType(any(), any()))
+                .thenAnswer(call -> has(tasks.stream().map(GameTask::getContent), call.getArgument(1)));
 
         PlayerRepository playerRepository = mock();
         when(playerRepository.findActive(game.getId())).thenAnswer(call -> active());
@@ -81,17 +97,21 @@ class EngineHarness {
             }
         };
         engine = new GameEngine(gameTasks, quizTasks, playerRepository, submissions,
-                new GameEventPublisher(events, null), events, clock);
+                new GameEventPublisher(events, null), events, clock, new Random(seed));
         states = new StateService(games, gameTasks, playerRepository, submissions, quizTasks,
                 new JoinCodes(new JwtService("x".repeat(32), clock)),
                 new AppProperties(List.of(), "https://oyin.example", false), clock);
     }
 
-    private static Task quizTask(int position) {
+    private static boolean has(Stream<TaskContent> contents, TaskType type) {
+        return contents.anyMatch(c -> c.type() == type);
+    }
+
+    private static Task quizTask(TaskContent content) {
         try {
             var constructor = Task.class.getDeclaredConstructor();
             Task task = BeanUtils.instantiateClass(constructor);
-            ReflectionTestUtils.setField(task, "content", Fixtures.content("Savol " + position));
+            ReflectionTestUtils.setField(task, "content", content);
             return task;
         } catch (NoSuchMethodException e) {
             throw new IllegalStateException(e);
@@ -107,6 +127,19 @@ class EngineHarness {
     /** Javob bazaga yozildi. */
     Submission answer(Player player, SubmissionStatus status) {
         Submission s = Fixtures.submission(tasks.get(game.getCurrentIndex()), player, status, clock.instant());
+        answers.add(s);
+        engine.onSubmission(game);
+        return s;
+    }
+
+    /** Test savoliga javob: SubmissionService kabi darhol baholangan holda yoziladi. */
+    Submission choose(Player player, int answer) {
+        GameTask task = tasks.get(game.getCurrentIndex());
+        boolean correct = task.getContent().isCorrect(answer);
+        Submission s = Fixtures.submission(task, player, correct ? SubmissionStatus.CORRECT : SubmissionStatus.WRONG,
+                clock.instant());
+        ReflectionTestUtils.setField(s, "answer", answer);
+        ReflectionTestUtils.setField(s, "passed", correct ? 1 : 0);
         answers.add(s);
         engine.onSubmission(game);
         return s;

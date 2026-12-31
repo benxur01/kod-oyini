@@ -11,13 +11,18 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.kodoyini.auth.TeacherRepository;
 import uz.kodoyini.common.ApiException;
 import uz.kodoyini.common.ErrorCode;
+import uz.kodoyini.quiz.QuizDtos.NewQuiz;
+import uz.kodoyini.quiz.QuizDtos.QuizInput;
 import uz.kodoyini.quiz.QuizDtos.QuizPage;
 import uz.kodoyini.quiz.QuizDtos.QuizResponse;
+import uz.kodoyini.quiz.QuizDtos.QuizStats;
 import uz.kodoyini.quiz.QuizDtos.QuizSummary;
 import uz.kodoyini.quiz.QuizDtos.TaskInput;
 import uz.kodoyini.quiz.QuizDtos.TaskResponse;
@@ -28,6 +33,8 @@ class QuizService {
     static final int MAX_TASKS = 50;
     /** Bitta o'qituvchida. Matni: ErrorCode.TOO_MANY_QUIZZES. */
     static final int MAX_QUIZZES = 200;
+    static final int MAX_TITLE = 80;
+    private static final String COPY = " (nusxa)";
 
     private final QuizRepository quizzes;
     private final TaskRepository tasks;
@@ -45,20 +52,71 @@ class QuizService {
     }
 
     @Transactional(readOnly = true)
-    public QuizPage list(UUID teacherId, String query, int page, int size) {
-        Page<QuizSummary> result = quizzes.search(teacherId, likePattern(query), PageRequest.of(page, size));
+    public QuizPage list(UUID teacherId, String query, String sort, int page, int size) {
+        Sort order = "title".equals(sort) ? JpaSort.unsafe("lower(q.title)") : Sort.by("updatedAt").descending();
+        Page<QuizSummary> result = quizzes.search(teacherId, likePattern(query),
+                PageRequest.of(page, size, order.and(Sort.by("id"))));
         return new QuizPage(result.getContent(), page, size, result.getTotalElements());
     }
 
     @Transactional
-    public QuizResponse create(UUID teacherId, String title) {
-        // Qulf: parallel so'rovlar chegaradan birga o'tib ketmasin.
+    public QuizResponse create(UUID teacherId, NewQuiz input) {
+        String title = input.title().strip();
+        String description = input.description() == null ? "" : input.description().strip();
+        Quiz existing = lockForNew(teacherId, input.key());
+        if (existing != null) {
+            // Birinchi so'rovning javobi yo'qolgan. Shu orada nom o'zgargan bo'lishi mumkin: oxirgi yuborilgani qoladi.
+            existing.describe(title, description);
+            return QuizResponse.of(existing, tasks.findByQuizIdOrderByPosition(existing.getId()));
+        }
+        return QuizResponse.of(quizzes.save(new Quiz(teacherId, title, description, input.key(), clock.instant())),
+                List.of());
+    }
+
+    /** To'liq nusxa, hamma savoli bilan. Bitta tranzaksiya: yarim ko'chirilgan o'yin qolmaydi. */
+    @Transactional
+    public QuizResponse copy(UUID teacherId, UUID quizId, UUID key) {
+        Quiz existing = lockForNew(teacherId, key);
+        if (existing != null) {
+            return QuizResponse.of(existing, tasks.findByQuizIdOrderByPosition(existing.getId()));
+        }
+        // Qulf: ko'chirilayotganda savollar tartibi almashmasin.
+        Quiz source = quizzes.lockByIdAndTeacherId(quizId, teacherId).orElseThrow(ApiException::notFound);
+        Quiz copy = quizzes.save(new Quiz(teacherId, copyTitle(source.getTitle()), source.getDescription(), key,
+                clock.instant()));
+        List<Task> copies = tasks.findByQuizIdOrderByPosition(quizId).stream()
+                .map(t -> new Task(copy.getId(), t.getPosition(), t.getContent())).toList();
+        return QuizResponse.of(copy, tasks.saveAllAndFlush(copies));
+    }
+
+    /**
+     * Yangi o'yindan oldin: o'qituvchi qatori qulflanadi (parallel so'rovlar chegaradan birga o'tib ketmasin) va soni
+     * tekshiriladi.
+     *
+     * @return shu kalit bilan allaqachon yaratilgan o'yin, bo'lmasa null
+     */
+    private Quiz lockForNew(UUID teacherId, UUID key) {
         teachers.lockById(teacherId).orElseThrow(() -> new ApiException(ErrorCode.UNAUTHENTICATED));
-        if (quizzes.countByTeacherId(teacherId) >= MAX_QUIZZES) {
+        Quiz existing = key == null ? null : quizzes.findByTeacherIdAndClientKey(teacherId, key).orElse(null);
+        if (existing == null && quizzes.countByTeacherId(teacherId) >= MAX_QUIZZES) {
             throw new ApiException(ErrorCode.TOO_MANY_QUIZZES);
         }
-        Quiz quiz = quizzes.save(new Quiz(teacherId, title.strip(), clock.instant()));
-        return QuizResponse.of(quiz, List.of());
+        return existing;
+    }
+
+    /** "Meros (nusxa)". Uzun nom belgi (surrogat juftlik) o'rtasidan emas, oxiridan qisqartiriladi. */
+    static String copyTitle(String title) {
+        int room = MAX_TITLE - COPY.length();
+        int end = Math.min(title.length(), room);
+        if (end < title.length() && Character.isHighSurrogate(title.charAt(end - 1))) {
+            end--;
+        }
+        return title.substring(0, end).stripTrailing() + COPY;
+    }
+
+    @Transactional(readOnly = true)
+    public QuizStats stats(UUID teacherId, UUID quizId) {
+        return quizzes.stats(quizId, teacherId).orElseThrow(ApiException::notFound);
     }
 
     @Transactional(readOnly = true)
@@ -68,9 +126,9 @@ class QuizService {
     }
 
     @Transactional
-    public QuizResponse rename(UUID teacherId, UUID quizId, String title) {
+    public QuizResponse describe(UUID teacherId, UUID quizId, QuizInput input) {
         Quiz quiz = lockForChange(teacherId, quizId);
-        quiz.rename(title.strip());
+        quiz.describe(input.title().strip(), input.descriptionOr(quiz.getDescription()));
         return QuizResponse.of(quiz, tasks.findByQuizIdOrderByPosition(quizId));
     }
 

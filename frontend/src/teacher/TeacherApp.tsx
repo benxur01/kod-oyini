@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation, useMatch, useParams } from 'react-router';
 import { isTransient } from '../api/http';
+import { session, useTeacher } from '../api/session';
+import { Shell } from '../site/Shell';
 import { Button } from '../ui/controls';
 import { EmptyState, Page } from '../ui/display';
 import { OnlineContext, useSurface } from '../ui/surface';
 import { useBrowserOnline } from '../ui/useBrowserOnline';
-import { session, useTeacher } from './api';
 import { ForgotPage, LoginPage, RegisterPage, ResetPage } from './auth';
 import { GamePage } from './GamePage';
 import { LibraryPage } from './LibraryPage';
 import { EditorRoute } from './quiz/EditorPage';
+import { QuizPage } from './QuizPage';
 import { ReportPage } from './reports/ReportPage';
 import { ReportsPage } from './reports/ReportsPage';
 
@@ -33,7 +35,8 @@ export default function TeacherApp() {
           <Route path="/oqituvchi/parol" element={<ForgotPage />} />
           <Route path="/parol-tiklash" element={<ResetPage />} />
           <Route element={<SignedIn />}>
-            <Route path="/oqituvchi" element={<LibraryPage />} />
+            <Route path="/oqituvchi/yangi?" element={<LibraryPage />} />
+            <Route path="/oqituvchi/oyinlar/:quizId" element={<QuizRoute />} />
             <Route path="/oqituvchi/muharrir/:quizId" element={<EditorRoute />} />
             <Route path="/oqituvchi/oyin/:gameId" element={<GameRoute />} />
             <Route path="/oqituvchi/hisobotlar" element={<ReportsPage />} />
@@ -44,6 +47,11 @@ export default function TeacherApp() {
       </OnlineContext>
     </QueryClientProvider>
   );
+}
+
+function QuizRoute() {
+  const { quizId = '' } = useParams();
+  return <QuizPage key={quizId} quizId={quizId} />;
 }
 
 function GameRoute() {
@@ -72,13 +80,13 @@ function SignedIn() {
 
 function Restoring({ failed, onRetry }: { failed: boolean; onRetry(): void }) {
   useSurface('ish', 'calm');
-  return (
-    <Page><main className="wrap">
-      {failed ? (
-        <EmptyState icon="warn" error title="Sahifa ochilmadi" text="Server javob bermadi. Biroz kutib, qayta urining.">
-          <Button kind="primary" icon="refresh" network onClick={onRetry}>Qayta urinish</Button>
-        </EmptyState>
-      ) : <EmptyState busy title="Ochilmoqda" />}
-    </main></Page>
-  );
+  // O'yin va muharrir butun ekranni egallaydi, ularda bo'limlar yo'q.
+  const game = useMatch('/oqituvchi/oyin/:gameId');
+  const editor = useMatch('/oqituvchi/muharrir/:quizId');
+  const state = failed ? (
+    <EmptyState icon="warn" error title="Sahifa ochilmadi" text="Server javob bermadi. Biroz kutib, qayta urining.">
+      <Button kind="primary" icon="refresh" network onClick={onRetry}>Qayta urinish</Button>
+    </EmptyState>
+  ) : <EmptyState busy title="Ochilmoqda" />;
+  return game || editor ? <Page><main className="wrap">{state}</main></Page> : <Shell>{state}</Shell>;
 }

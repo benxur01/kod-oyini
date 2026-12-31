@@ -18,6 +18,8 @@ public class Submission {
     private UUID playerId;
     private UUID gameTaskId;
     private String code;
+    /** Tanlangan javob raqami, faqat test savolida */
+    private Integer answer;
     @Enumerated(EnumType.STRING)
     private SubmissionStatus status;
     private int passed;
@@ -65,6 +67,10 @@ public class Submission {
 
     String getCode() {
         return code;
+    }
+
+    public Integer getAnswer() {
+        return answer;
     }
 
     public SubmissionStatus getStatus() {

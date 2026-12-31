@@ -6,9 +6,9 @@ import { EmptyState, RankMove, Skeleton, Sticker } from '../ui/display';
 import { Icon, Spinner } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import type { StageProps } from './GamePage';
-import { PlayersButton, Stage } from './Stage';
+import { NextButton, Stage, StageActions } from './Stage';
 
-export function ScoreboardStage({ state, controls, onPlayers }: StageProps) {
+export function ScoreboardStage({ client, state, controls, onPlayers }: StageProps) {
   const [ending, setEnding] = useState(false);
   const scoreboard = state.host?.scoreboard ?? null;
   const last = state.index + 1 >= state.total;
@@ -19,13 +19,10 @@ export function ScoreboardStage({ state, controls, onPlayers }: StageProps) {
     <>
       <Stage background="lime" failure={failure}
         head={<><h1 className="h1">Reyting</h1><Sticker color="sky" className="tilt-r sticker--xl">{state.index + 1}-savoldan keyin</Sticker></>}
-        foot={<>
-          <PlayersButton onClick={onPlayers} />
-          {!last && <Button network busy={busy === 'end'} onClick={() => setEnding(true)}>O'yinni yakunlash</Button>}
-          <div className="stage__cta">
-            <Button kind="primary" big iconEnd="right" network busy={busy === 'next'} onClick={() => void send('next')}>{last ? "G'oliblarni ko'rsatish" : 'Keyingi savol'}</Button>
-          </div>
-        </>}>
+        actions={<StageActions state={state} controls={controls} onPlayers={onPlayers}>
+          <NextButton client={client} state={state} controls={controls}>{last ? "G'oliblarni ko'rsatish" : 'Keyingi savol'}</NextButton>
+        </StageActions>}
+        foot={!last && <Button network busy={busy === 'end'} onClick={() => setEnding(true)}>O'yinni yakunlash</Button>}>
         {!scoreboard ? (
           <div className="stack" aria-busy="true"><p className="row strong" role="status"><Spinner />Ballar hisoblanmoqda</p>
             {[1, 2, 3, 4, 5].map(i => <div key={i} className="board__row"><Skeleton width="4rem" height="4rem" /><Skeleton width="45%" height="2.5rem" /><Skeleton width="10rem" height="2.5rem" /><Skeleton width="10rem" height="2.5rem" /></div>)}

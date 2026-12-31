@@ -30,7 +30,8 @@ class SchemaTest {
     @Test
     void entityColumnsEqualMigrationColumns() throws IOException {
         String sql = migration("V1__init.sql");
-        String later = migration("V3__task_closed_at.sql");
+        String later = migration("V3__task_closed_at.sql") + migration("V4__question_types.sql")
+                + migration("V5__game_settings.sql");
         Set<String> tables = new HashSet<>();
         factory.unwrap(SessionFactoryImplementor.class).getMappingMetamodel().forEachEntityDescriptor(entity -> {
             String table = entity.getIdentifierTableName();

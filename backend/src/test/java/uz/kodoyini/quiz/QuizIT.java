@@ -2,13 +2,17 @@ package uz.kodoyini.quiz;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import uz.kodoyini.IntegrationTest;
+import uz.kodoyini.TestApi.Reply;
 
 class QuizIT extends IntegrationTest {
 
@@ -33,6 +37,88 @@ class QuizIT extends IntegrationTest {
 
         api.delete("/api/quizzes/" + id, teacher).expect(204);
         api.get("/api/quizzes/" + id, teacher).expectError(404, "NOT_FOUND");
+    }
+
+    @Test
+    void descriptionIsOptionalAndKept() {
+        Teacher teacher = teacher();
+        JsonNode created = api.post("/api/quizzes", teacher, Map.of("title", "Vorislik")).expect(201);
+        assertThat(created.get("description").asString()).isEmpty();
+        String path = "/api/quizzes/" + created.get("id").asString();
+
+        assertThat(api.patch(path, teacher, Map.of("title", "Meros", "description", " 7-sinf uchun ")).expect(200)
+                .get("description").asString()).isEqualTo("7-sinf uchun");
+        assertThat(api.patch(path, teacher, Map.of("title", "Yana")).expect(200).get("description").asString())
+                .isEqualTo("7-sinf uchun");
+        api.patch(path, teacher, Map.of("title", "Meros", "description", "a".repeat(501))).expectError(400, "VALIDATION");
+        api.patch(path, teacher, Map.of("title", "Meros", "description", "a".repeat(500))).expect(200);
+    }
+
+    @Test
+    void choiceQuestionsAreStoredAndChanged() {
+        Teacher teacher = teacher();
+        String id = quizOf(teacher, choiceInput("  Bu kod\nnima chiqaradi? ", 1), trueFalseInput("Shundaymi?", false));
+        JsonNode tasks = api.get("/api/quizzes/" + id, teacher).expect(200).get("tasks");
+
+        assertThat(values(tasks, "title")).containsExactly("Bu kod nima chiqaradi?", "Shundaymi?");
+        assertThat(tasks.get(0).get("statement").asString()).isEqualTo("Bu kod\nnima chiqaradi?");
+        assertThat(tasks.get(0).get("answers").get(1).toString()).isEqualTo("{\"text\":\"tuple\",\"correct\":true}");
+        assertThat(tasks.get(1).get("points").asString()).isEqualTo("STANDARD");
+        assertThat(tasks.get(1).get("answers").toString()).isEqualTo(
+                "[{\"text\":\"To'g'ri\",\"correct\":false},{\"text\":\"Noto'g'ri\",\"correct\":true}]");
+
+        // Turi almashsa eski turning maydonlari qolmaydi
+        Map<String, Object> code = taskInput("Kod savoli");
+        code.put("version", 0);
+        code.put("points", "NONE");
+        JsonNode changed = api.put("/api/quizzes/" + id + "/tasks/" + tasks.get(0).get("id").asString(), teacher, code).expect(200);
+        assertThat(changed.get("type").asString()).isEqualTo("CODE");
+        assertThat(changed.get("points").asString()).isEqualTo("NONE");
+        assertThat(changed.get("answers")).isEmpty();
+        assertThat(changed.get("codeBlock").asString()).isEmpty();
+    }
+
+    /** Faqat o'ynasa bo'ladigan savol saqlanadi, aks holda nima yetishmasligi maydoni bilan aytiladi. */
+    @Test
+    void incompleteChoiceQuestionIsRefusedWithTheReason() {
+        Teacher teacher = teacher();
+        String path = "/api/quizzes/" + quizOf(teacher) + "/tasks";
+        Map<String, Object> yes = Map.of("text", "a", "correct", true);
+        Map<String, Object> no = Map.of("text", "b", "correct", false);
+        Map<String, Map<String, Object>> cases = Map.of(
+                "statement", Map.of("statement", " "),
+                "statement 301", Map.of("statement", "a".repeat(301)),
+                "codeBlock", Map.of("codeBlock", "a".repeat(2_001)),
+                "answers", Map.of("answers", List.of(yes)),
+                "answers yo'q to'g'ri", Map.of("answers", List.of(no, no)),
+                "answers 5", Map.of("answers", List.of(yes, no, no, no, no)),
+                "answers[1].text", Map.of("answers", List.of(yes, Map.of("text", " ", "correct", false))),
+                "answers[0].text", Map.of("answers", List.of(Map.of("text", "a".repeat(121), "correct", true), no)),
+                "timeLimitSeconds", Map.of("timeLimitSeconds", 4),
+                "timeLimitSeconds 241", Map.of("timeLimitSeconds", 241));
+        cases.forEach((name, change) -> {
+            Map<String, Object> input = choiceInput("Savol?", 1);
+            input.putAll(change);
+            Reply reply = api.post(path, teacher, input);
+            reply.expectError(400, "VALIDATION");
+            assertThat(values(reply.expect(400).get("errors"), "field")).as(name).containsExactly(name.split(" ")[0]);
+        });
+        Map<String, Object> both = trueFalseInput("Shundaymi?", true);
+        both.put("answers", List.of(yes, yes));
+        api.post(path, teacher, both).expectError(400, "VALIDATION");
+        both.put("answers", List.of(yes, no, no));
+        api.post(path, teacher, both).expectError(400, "VALIDATION");
+        // Kod savolida chegara eskicha
+        Map<String, Object> code = taskInput("Kod");
+        code.put("timeLimitSeconds", 5);
+        api.post(path, teacher, code).expectError(400, "VALIDATION");
+
+        for (Map<String, Object> limit : List.<Map<String, Object>>of(Map.of("timeLimitSeconds", 5), Map.of("timeLimitSeconds", 240),
+                Map.of("answers", List.of(yes, no)), Map.of("statement", "a".repeat(300)))) {
+            Map<String, Object> input = choiceInput("Savol?", 1);
+            input.putAll(limit);
+            api.post(path, teacher, input).expect(201);
+        }
     }
 
     @Test
@@ -145,5 +231,139 @@ class QuizIT extends IntegrationTest {
         assertThat(state(gameId, teacher).get("task").get("title").asString()).isEqualTo("Savol 0");
         assertThat(api.get("/api/games/" + gameId + "/report", teacher).expect(200).get("quizTitle").asString())
                 .isEqualTo("Klass metodlari");
+    }
+
+    // ---- nusxa, takroriy so'rov, ro'yxat
+
+    /** To'liq nusxa: hamma maydon, yashirin testlar va tartib. Nusxaning o'zi mustaqil. */
+    @Test
+    void copyHasEveryQuestionAndIsIndependent() {
+        Teacher teacher = teacher();
+        Map<String, Object> twice = trueFalseInput("Shundaymi?", false);
+        twice.put("points", "DOUBLE");
+        String id = quizOf(teacher, taskInput("Bank hisobi"), choiceInput("Qaysi biri?", 2), twice);
+        api.patch("/api/quizzes/" + id, teacher, Map.of("title", "Meros", "description", "7-sinf")).expect(200);
+        JsonNode source = api.get("/api/quizzes/" + id, teacher).expect(200);
+
+        JsonNode copy = api.post("/api/quizzes/" + id + "/copy", teacher, null).expect(201);
+
+        assertThat(copy.get("title").asString()).isEqualTo("Meros (nusxa)");
+        assertThat(copy.get("description").asString()).isEqualTo("7-sinf");
+        assertThat(withoutIds(copy)).isEqualTo(withoutIds(source));
+        String copyId = copy.get("id").asString();
+        assertThat(copyId).isNotEqualTo(id);
+        assertThat(api.get("/api/quizzes/" + copyId, teacher).expect(200)).isEqualTo(copy);
+
+        api.delete("/api/quizzes/" + id, teacher).expect(204);
+        assertThat(api.get("/api/quizzes/" + copyId, teacher).expect(200).get("tasks")).hasSize(3);
+        // Savolsiz o'yin ham nusxalanadi
+        api.post("/api/quizzes/" + quizOf(teacher) + "/copy", teacher, null).expect(201);
+    }
+
+    private static String withoutIds(JsonNode quiz) {
+        return quiz.get("tasks").toString().replaceAll("\"(id|version)\":(\"[^\"]*\"|\\d+),", "");
+    }
+
+    @Test
+    void copyFollowsOwnershipAndLimits() {
+        Teacher teacher = teacher();
+        String id = quizOf(teacher, choiceInput("Qaysi biri?", 2));
+        String path = "/api/quizzes/" + id + "/copy";
+        api.post(path, teacher(), null).expectError(404, "NOT_FOUND");
+        api.post(path, null, null).expectError(401, "UNAUTHENTICATED");
+        assertThat(api.get("/api/quizzes", teacher).expect(200).get("total").asInt()).isEqualTo(1);
+
+        // Umumiy chegara: 200 ta o'yin
+        jdbc.update("""
+                insert into quiz (id, teacher_id, title, created_at, updated_at)
+                select gen_random_uuid(), teacher_id, 'Ortiqcha', now(), now() from quiz, generate_series(1, 199)
+                where id = ?::uuid""", id);
+        api.post(path, teacher, null).expectError(409, "TOO_MANY_QUIZZES");
+        jdbc.update("delete from quiz where title = 'Ortiqcha'");
+        // Yaratish bilan bitta hisob: 15 daqiqada 60 ta (ikkitasi yuqorida ketdi)
+        for (int i = 0; i < 58; i++) {
+            api.post(path, teacher, null).expect(201);
+        }
+        api.post(path, teacher, null).expectError(429, "RATE_LIMITED");
+        api.post("/api/quizzes", teacher, Map.of("title", "Yana")).expectError(429, "RATE_LIMITED");
+    }
+
+    /** Birinchi so'rovning javobi yo'qolgan: shu kalit bilan qaytarilsa ikkinchi o'yin paydo bo'lmaydi. */
+    @Test
+    void repeatedCreationWithTheSameKeyMakesOneQuiz() {
+        Teacher teacher = teacher();
+        String key = UUID.randomUUID().toString();
+        List<CompletableFuture<String>> parallel = IntStream.range(0, 6).mapToObj(i -> CompletableFuture.supplyAsync(() ->
+                api.post("/api/quizzes", teacher, Map.of("title", "Meros", "key", key)).expect(201).get("id").asString())).toList();
+        assertThat(parallel.stream().map(CompletableFuture::join).distinct()).hasSize(1);
+        String id = parallel.getFirst().join();
+        api.post("/api/quizzes/" + id + "/tasks", teacher, choiceInput("Qaysi biri?", 2)).expect(201);
+
+        JsonNode again = api.post("/api/quizzes", teacher, Map.of("title", "Meros 2", "description", "Yangi", "key", key)).expect(201);
+        assertThat(again.get("id").asString()).isEqualTo(id);
+        assertThat(again.get("title").asString()).isEqualTo("Meros 2");
+        assertThat(again.get("tasks")).hasSize(1);
+
+        String copyKey = UUID.randomUUID().toString();
+        String copy = api.post("/api/quizzes/" + id + "/copy", teacher, Map.of("key", copyKey)).expect(201).get("id").asString();
+        assertThat(api.post("/api/quizzes/" + id + "/copy", teacher, Map.of("key", copyKey)).expect(201).get("id").asString())
+                .isEqualTo(copy);
+        assertThat(api.get("/api/quizzes", teacher).expect(200).get("total").asInt()).isEqualTo(2);
+
+        // Kalit har o'qituvchiniki alohida: begonaning o'yini qaytmaydi
+        JsonNode other = api.post("/api/quizzes", teacher(), Map.of("title", "Begona", "key", key)).expect(201);
+        assertThat(other.get("id").asString()).isNotEqualTo(id);
+        api.post("/api/quizzes", teacher, Map.of("title", "Meros")).expect(201);
+        api.post("/api/quizzes", teacher, Map.of("title", "Meros")).expect(201);
+        assertThat(api.get("/api/quizzes", teacher).expect(200).get("total").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void listIsSortedAndShowsTheFirstQuestion() {
+        Teacher teacher = teacher();
+        for (String title : List.of("banan", "Olma", "Anor")) {
+            clock.advance(Duration.ofSeconds(1));
+            api.post("/api/quizzes", teacher, Map.of("title", title)).expect(201);
+        }
+        assertThat(values(items(teacher, ""), "title")).containsExactly("Anor", "Olma", "banan");
+        assertThat(values(items(teacher, "?sort=title"), "title")).containsExactly("Anor", "banan", "Olma");
+        assertThat(values(items(teacher, "?sort=title&page=1&size=2"), "title")).containsExactly("Olma");
+        api.get("/api/quizzes?sort=boshqa", teacher).expectError(400, "VALIDATION");
+
+        String id = items(teacher, "?q=olma").get(0).get("id").asString();
+        assertThat(items(teacher, "?q=olma").get(0).get("first").isNull()).isTrue();
+        api.post("/api/quizzes/" + id + "/tasks", teacher, choiceInput("Qaysi biri?", 2)).expect(201);
+        api.post("/api/quizzes/" + id + "/tasks", teacher, taskInput("Kod")).expect(201);
+        JsonNode row = items(teacher, "?q=olma").get(0);
+        // To'g'ri javob ham, javoblar matni ham ro'yxatda yo'q
+        assertThat(row.get("first").toString())
+                .isEqualTo("{\"type\":\"QUIZ\",\"title\":\"Qaysi biri?\",\"timeLimitSeconds\":20,\"answerCount\":4}");
+        assertThat(row.get("taskCount").asInt()).isEqualTo(2);
+    }
+
+    private JsonNode items(Teacher teacher, String query) {
+        return api.get("/api/quizzes" + query, teacher).expect(200).get("items");
+    }
+
+    @Test
+    void statsCountRealGamesAndPlayers() {
+        Teacher teacher = teacher();
+        String id = quizOf(teacher, choiceInput("Qaysi biri?", 2));
+        String path = "/api/quizzes/" + id + "/stats";
+        assertThat(api.get(path, teacher).expect(200).toString()).isEqualTo("{\"games\":0,\"players\":0}");
+        for (int players = 1; players <= 2; players++) {
+            JsonNode game = game(teacher, id);
+            for (int i = 0; i < players; i++) {
+                join(game.get("pin").asString(), "Ism " + i);
+            }
+            Student kicked = join(game.get("pin").asString(), "Ortiqcha");
+            startFirstQuestion(teacher, game.get("id").asString());
+            api.delete("/api/games/" + game.get("id").asString() + "/players/" + kicked.playerId(), teacher).expect(204);
+        }
+        // Boshlanmagan xona hisobga kirmaydi
+        join(game(teacher, id).get("pin").asString(), "Ali");
+
+        assertThat(api.get(path, teacher).expect(200).toString()).isEqualTo("{\"games\":2,\"players\":3}");
+        api.get(path, teacher()).expectError(404, "NOT_FOUND");
     }
 }

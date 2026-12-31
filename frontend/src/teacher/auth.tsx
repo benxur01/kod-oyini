@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ApiError, messageOf } from '../api/http';
+import { session, useTeacher } from '../api/session';
+import { returnTo } from '../site/returnTo';
+import { Topbar } from '../site/Topbar';
 import { Button, Input } from '../ui/controls';
-import { CodeSticker, Logo, Notice, Page } from '../ui/display';
+import { CodeSticker, Notice, Page } from '../ui/display';
 import { useSurface } from '../ui/surface';
-import { requestReset, resetPassword, session, useTeacher } from './api';
+import { requestReset, resetPassword } from './api';
 
 const MIN_PASSWORD = 10;
 const MAX_EMAIL = 254;
@@ -22,9 +25,8 @@ interface FormProps {
 function AuthPage({ title, text, children, onSubmit }: FormProps) {
   useSurface('ish', 'calm');
   return (
-    <Page><main className="auth">
+    <Page><Topbar /><main className="auth">
       <section className="auth__side" aria-label="Kod o'yini haqida">
-        <Logo big />
         <p className="auth__title display">Dars o'yinga aylanadi, kod esa haqiqiy</p>
         <div className="auth__art" aria-hidden="true">
           <div className="ticket ticket--tilt auth__ticket"><p className="pin__label">O'yin PIN kodi</p><p className="pin__code">482 913</p></div>
@@ -64,14 +66,18 @@ function useSubmit(work: () => Promise<void>) {
   return { busy, submit, fields, general, clear: () => setError(null) };
 }
 
-const target = (state: unknown) => {
-  const from = (state as { from?: unknown } | null)?.from;
-  return typeof from === 'string' && from.startsWith('/oqituvchi') ? from : '/oqituvchi';
-};
+const target = (state: unknown) => returnTo(state)?.from ?? '/oqituvchi';
+
+/** Kirish, ro'yxatdan o'tish va parolni tiklash orasida yurish: kirgach baribir so'ralgan sahifa ochiladi. */
+function useSwitch() {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  return (path: string) => void navigate(path, { state: returnTo(state) });
+}
 
 export function LoginPage() {
   const teacher = useTeacher();
-  const navigate = useNavigate();
+  const switchTo = useSwitch();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,8 +98,8 @@ export function LoginPage() {
         onChange={event => { setPassword(event.target.value); clear(); }} />
       <Button type="submit" kind="primary" block network busy={busy} disabled={!email.trim() || !password}>{busy ? 'Kirilmoqda' : 'Kirish'}</Button>
       <div className="row row--between">
-        <Button kind="link" onClick={() => void navigate('/oqituvchi/parol')}>Parolni unutdim</Button>
-        <Button kind="link" onClick={() => void navigate('/oqituvchi/royxat')}>Ro'yxatdan o'tish</Button>
+        <Button kind="link" onClick={() => switchTo('/oqituvchi/parol')}>Parolni unutdim</Button>
+        <Button kind="link" onClick={() => switchTo('/oqituvchi/royxat')}>Ro'yxatdan o'tish</Button>
       </div>
     </AuthPage>
   );
@@ -101,13 +107,14 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const teacher = useTeacher();
-  const navigate = useNavigate();
+  const switchTo = useSwitch();
+  const location = useLocation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [checked, setChecked] = useState(false);
   const { busy, submit, fields, general } = useSubmit(() => session.register(name.trim(), email.trim(), password));
-  if (teacher) return <Navigate to="/oqituvchi" replace />;
+  if (teacher) return <Navigate to={target(location.state)} replace />;
 
   const problem = passwordProblem(password);
   return (
@@ -119,13 +126,13 @@ export function RegisterPage() {
       <Input id="parol" label="Parol" type="password" autoComplete="new-password" hint="Kamida 10 ta belgi" value={password}
         error={(checked && problem) || fields['password']} onChange={event => setPassword(event.target.value)} />
       <Button type="submit" kind="primary" block network busy={busy} disabled={!name.trim() || !email.trim() || !password}>Hisob ochish</Button>
-      <div className="row row--center"><Button kind="link" onClick={() => void navigate('/oqituvchi/kirish')}>Hisobim bor, kirish</Button></div>
+      <div className="row row--center"><Button kind="link" onClick={() => switchTo('/oqituvchi/kirish')}>Hisobim bor, kirish</Button></div>
     </AuthPage>
   );
 }
 
 export function ForgotPage() {
-  const navigate = useNavigate();
+  const switchTo = useSwitch();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const { busy, submit, general } = useSubmit(async () => {
@@ -140,7 +147,7 @@ export function ForgotPage() {
       <Input id="email" label="Email" type="email" autoComplete="email" maxLength={MAX_EMAIL} placeholder="ism@maktab.uz" value={email}
         onChange={event => { setEmail(event.target.value); setSent(false); }} />
       <Button type="submit" kind="primary" icon="send" block network busy={busy} disabled={!email.trim() || sent}>Havolani yuborish</Button>
-      <div className="row row--center"><Button kind="link" icon="left" onClick={() => void navigate('/oqituvchi/kirish')}>Kirishga qaytish</Button></div>
+      <div className="row row--center"><Button kind="link" icon="left" onClick={() => switchTo('/oqituvchi/kirish')}>Kirishga qaytish</Button></div>
     </AuthPage>
   );
 }

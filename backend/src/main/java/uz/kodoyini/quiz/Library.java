@@ -10,6 +10,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
+import uz.kodoyini.quiz.QuizDtos.CatalogItem;
 import uz.kodoyini.quiz.QuizDtos.LibraryItem;
 
 /** Tayyor 50 topshiriq. Fayl tools/build_library.py bilan yasaladi. */
@@ -21,8 +22,8 @@ class Library {
             int timeLimitSeconds) {
 
         TaskContent toContent() {
-            return new TaskContent(title, statement, starterCode, sampleCheck, sampleOutput, hiddenTests, solution,
-                    timeLimitSeconds);
+            return TaskContent.code(title, statement, starterCode, sampleCheck, sampleOutput, hiddenTests, solution,
+                    PointsMode.STANDARD, timeLimitSeconds);
         }
 
         LibraryItem toItem() {
@@ -44,6 +45,12 @@ class Library {
         return entries.values().stream()
                 .filter(e -> lesson == null || e.lesson() == lesson)
                 .map(Entry::toItem)
+                .toList();
+    }
+
+    List<CatalogItem> catalog() {
+        return entries.values().stream()
+                .map(e -> new CatalogItem(e.id(), e.lesson(), e.lessonTitle(), e.title()))
                 .toList();
     }
 

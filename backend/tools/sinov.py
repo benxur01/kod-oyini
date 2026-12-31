@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ishlab turgan serverda bitta to'liq o'yin: 1 o'qituvchi, 3 o'quvchi, 2 savol.
+"""Ishlab turgan serverda bitta to'liq o'yin: 1 o'qituvchi, 3 o'quvchi, 2 kod savoli, 1 test va 1 to'g'ri/noto'g'ri.
 
 Har yangi versiyadan oldin ishga tushiriladi. Odatda dev profilidagi soxta tekshiruvchiga tayanadi (APP_JUDGE=fake).
 --real-judge: haqiqiy tekshiruvchi (APP_JUDGE=redis va ishlab turgan judge/) bilan. Yechimlar kutubxonadagidan
@@ -190,6 +190,16 @@ if args.real_judge:
     call("PUT", f"/api/quizzes/{quiz}/tasks/{saved['id']}", {**saved, "version": check["taskVersion"]}, teacher)
 ok(f"yechim tekshirildi: {check['total']} ta test")
 
+# Test savollari: ularni backendning o'zi baholaydi, tekshiruvchiga bormaydi
+call("POST", f"/api/quizzes/{quiz}/tasks", {
+    "type": "QUIZ", "points": "DOUBLE", "statement": "print(type([])) nima chiqaradi?", "codeBlock": "x = []\nprint(type(x))",
+    "answers": [{"text": t, "correct": t == "list"} for t in ("tuple", "list", "dict", "set")], "timeLimitSeconds": 60}, teacher, 201)
+call("POST", f"/api/quizzes/{quiz}/tasks", {
+    "type": "TRUE_FALSE", "statement": "Ro'yxatni o'zgartirsa bo'ladi", "timeLimitSeconds": 60,
+    "answers": [{"text": "To'g'ri", "correct": True}, {"text": "Noto'g'ri", "correct": False}]}, teacher, 201)
+call("POST", f"/api/quizzes/{quiz}/tasks", {"type": "QUIZ", "statement": "Belgisiz", "timeLimitSeconds": 20,
+     "answers": [{"text": "a", "correct": False}, {"text": "b", "correct": False}]}, teacher, 400)
+
 game = call("POST", "/api/games", {"quizId": quiz}, teacher, 201)
 gid = game["id"]
 call("GET", f"/api/games/pin/{game['pin']}", expect=204)
@@ -256,16 +266,36 @@ sevara.wait("REVEAL", index=1, correct=2, **{jasur_result: 1})
 sevara.wait("REVEAL", status="CORRECT", streakBonus=100)  # shaxsiy natija umumiy xabardan keyin keladi
 ok("ikki marta bosish savolni sakratmadi, kechikkan javob 2 soniyada olindi, seriya +100")
 
-command("next", "REVEAL", 1)
-command("next", "SCOREBOARD", 1)
+for index, right, wrong in ((2, 1, 3), (3, 0, 1)):
+    command("next", "REVEAL", index - 1)
+    command("next", "SCOREBOARD", index - 1)
+    intro = sevara.wait("COUNTDOWN", index=index)["task"]
+    assert intro["introSeconds"] == 5 and "answers" not in intro, intro
+    question = sevara.wait("QUESTION", index=index)["task"]
+    assert "correct" not in json.dumps(question) and all(isinstance(a, str) for a in question["answers"]), question
+    answer("Madina", question["id"], answer=right)
+    answer("Jasur", question["id"], answer=wrong)
+    answer("Jasur", question["id"], answer=right)      # ikkinchisi hisobga olinmaydi
+    state = call("GET", f"/api/games/{gid}/state", headers=players["Jasur"])["me"]
+    assert state["submitted"] and state["result"] is None, state
+    answer("Sevara", question["id"], answer=right)
+    sevara.wait("REVEAL", seconds=3, index=index, correct=2, wrong=1)       # tekshiruvchi kutilmaydi
+    counts = [a["count"] for a in call("GET", f"/api/games/{gid}/state", headers=teacher)["host"]["reveal"]["answers"]]
+    assert counts[right] == 2 and counts[wrong] == 1 and sum(counts) == 3, counts
+result = call("GET", f"/api/games/{gid}/state", headers=players["Jasur"])["me"]["result"]
+assert (result["status"], result["answer"], result["correctAnswers"]) == ("WRONG", 1, [{"index": 0, "text": "To'g'ri"}]), result
+ok("test va to'g'ri/noto'g'ri: matn javoblardan oldin, to'g'ri javob faqat natijadan keyin, birinchi javob qoldi")
+
+command("next", "REVEAL", 3)
+command("next", "SCOREBOARD", 3)
 podium = sevara.wait("PODIUM")
-command("end", "PODIUM", 1)
+command("end", "PODIUM", 3)
 sevara.wait("FINISHED")
 report = call("GET", f"/api/games/{gid}/report", headers=teacher)
 csv = call("GET", f"/api/games/{gid}/report", headers=teacher, accept="text/csv")
 scores = {p["nickname"]: p for p in report["players"]}
-assert scores["Jasur"]["wrong"] == 1 and scores["Jasur"]["score"] == (75 if args.real_judge else 0), scores["Jasur"]
-assert call("GET", f"/api/games/{gid}/report?view=tasks", headers=teacher, accept="text/csv").count(b"\r\n") == 3
+assert scores["Jasur"]["wrong"] == 3 and scores["Jasur"]["score"] == (75 if args.real_judge else 0), scores["Jasur"]
+assert call("GET", f"/api/games/{gid}/report?view=tasks", headers=teacher, accept="text/csv").count(b"\r\n") == 5
 assert [g["id"] for g in call("GET", "/api/games?state=finished", headers=teacher)["items"]] == [gid]
 assert len(report["players"]) == 3 and csv.startswith(b"\xef\xbb\xbf") and b"Madina" in csv
 call("GET", f"/api/games/{gid}/report", headers=players["Sevara"], expect=401)

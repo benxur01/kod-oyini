@@ -15,15 +15,21 @@ public class Quiz {
     private UUID id;
     private UUID teacherId;
     private String title;
+    private String description;
     private Instant createdAt;
     private Instant updatedAt;
+    /** Yaratish so'rovining kaliti, mijoz bergan bo'lsa */
+    private UUID clientKey;
 
     protected Quiz() {
     }
 
-    public Quiz(UUID teacherId, String title, Instant now) {
+    /** @param clientKey shu kalit bilan ikkinchi o'yin yaratilmaydi, null bo'lishi mumkin */
+    Quiz(UUID teacherId, String title, String description, UUID clientKey, Instant now) {
         this.teacherId = teacherId;
         this.title = title;
+        this.description = description;
+        this.clientKey = clientKey;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -36,12 +42,17 @@ public class Quiz {
         return title;
     }
 
+    String getDescription() {
+        return description;
+    }
+
     Instant getUpdatedAt() {
         return updatedAt;
     }
 
-    void rename(String title) {
+    void describe(String title, String description) {
         this.title = title;
+        this.description = description;
     }
 
     void touch(Instant now) {

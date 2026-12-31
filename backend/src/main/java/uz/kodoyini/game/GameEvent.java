@@ -3,6 +3,7 @@ package uz.kodoyini.game;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import uz.kodoyini.quiz.PointsMode;
 import uz.kodoyini.submission.SubmissionStatus;
 
 /**
@@ -42,7 +43,7 @@ public sealed interface GameEvent {
     record LobbyPlayer(UUID id, String nickname, boolean ready, boolean connected) {
     }
 
-    record Countdown(int index, int total, String title, Instant startsAt) implements ForGame {
+    record Countdown(int index, int total, String title, Instant startsAt, PublicTask task) implements ForGame {
         @Override
         public String type() {
             return "COUNTDOWN";
@@ -53,6 +54,26 @@ public sealed interface GameEvent {
         @Override
         public String type() {
             return "QUESTION";
+        }
+    }
+
+    /** Savol matni telefonlarga yuborilmaydigan xonada: proyektor uchun savolning to'liq ko'rinishi. */
+    record HostTask(PublicTask task) implements ForHost {
+        @Override
+        public String type() {
+            return "TASK";
+        }
+    }
+
+    /**
+     * Sozlama almashdi yoki avtomatik davom etish vaqti belgilandi.
+     *
+     * @param nextAt server o'zi davom ettiradigan vaqt, aks holda null
+     */
+    record HostSettings(GameSettings settings, Instant nextAt) implements ForHost {
+        @Override
+        public String type() {
+            return "SETTINGS";
         }
     }
 
@@ -85,13 +106,9 @@ public sealed interface GameEvent {
         }
     }
 
+    /** @param answers test savolida har javobni nechta o'quvchi tanlagani, kod savolida null */
     record HostReveal(int index, int correct, int partial, int wrong, int skipped, int missing, int ungraded,
-            String solution) implements ForHost {
-
-        static HostReveal of(Reveal r, String solution) {
-            return new HostReveal(r.index(), r.correct(), r.partial(), r.wrong(), r.skipped(), r.missing(),
-                    r.ungraded(), solution);
-        }
+            String solution, List<AnswerStat> answers) implements ForHost {
 
         @Override
         public String type() {
@@ -99,9 +116,17 @@ public sealed interface GameEvent {
         }
     }
 
-    /** @param status javob yubormagan o'quvchida MISSING, qolganlarida javob holati */
+    record AnswerStat(String text, boolean correct, int count) {
+    }
+
+    /**
+     * @param status         javob yubormagan o'quvchida MISSING, qolganlarida javob holati
+     * @param answer         test savolida o'quvchining o'zi tanlagan javob raqami, tanlamagan bo'lsa null
+     * @param correctAnswers test savolidagi to'g'ri javoblar, kod savolida null
+     */
     record PlayerResult(String status, int passed, int total, int basePoints, int streakBonus, int points, int streak,
-            int score, int rank, int rankChange, String nextNickname, Integer pointsToNext) implements ForPlayer {
+            int score, int rank, int rankChange, String nextNickname, Integer pointsToNext, PointsMode pointsMode,
+            Integer answer, List<CorrectAnswer> correctAnswers) implements ForPlayer {
 
         static final String MISSING = "MISSING";
 
@@ -113,6 +138,10 @@ public sealed interface GameEvent {
         public String type() {
             return "REVEAL";
         }
+    }
+
+    /** @param index javobning ekrandagi o'rni, 0 dan: A, B, C, D */
+    record CorrectAnswer(int index, String text) {
     }
 
     record Scoreboard(List<ScoreRow> top, List<StreakRow> streaks) implements ForGame {

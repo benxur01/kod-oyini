@@ -1,21 +1,33 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { messageOf } from '../api/http';
-import type { HostReveal, SubmissionItem } from '../api/types';
+import type { ChoiceTask, HostReveal } from '../api/types';
+import { AnswerBoard, LETTERS, textLevel } from '../ui/Choice';
 import { CodeBlock } from '../ui/Code';
 import { Button } from '../ui/controls';
-import { Badge, Cells, EmptyState, Notice, Skeleton } from '../ui/display';
+import { Cells, EmptyState, Notice, Skeleton } from '../ui/display';
 import { Icon, Spinner, type IconName } from '../ui/Icon';
-import { teacherApi } from './api';
+import { Codes } from './Codes';
 import type { StageProps } from './GamePage';
-import { PlayersButton, QuestionHead, Stage } from './Stage';
+import { ShownCode } from './Question';
+import { NextButton, QuestionHead, Stage, StageActions } from './Stage';
 
-export function Reveal({ state, controls, onPlayers }: StageProps) {
+export function Reveal({ client, state, controls, onPlayers }: StageProps) {
   const [codes, setCodes] = useState(false);
   const [hidden, setHidden] = useState(false);
   const { task } = state;
   const reveal = state.host?.reveal ?? null;
   const nobody = reveal !== null && reveal.correct + reveal.partial + reveal.wrong + reveal.skipped + reveal.ungraded === 0;
+  const actions = (
+    <StageActions state={state} controls={controls} onPlayers={onPlayers}>
+      <NextButton client={client} state={state} controls={controls}>Reytingni ochish</NextButton>
+    </StageActions>
+  );
+  if (task && task.type !== 'CODE') {
+    return (
+      <Stage background="calm" className="question question--test" actions={actions} failure={controls.failure} head={<QuestionHead state={state} />}>
+        <ChoiceReveal task={task} reveal={reveal} />
+      </Stage>
+    );
+  }
 
   const foot = (
     <>
@@ -25,14 +37,10 @@ export function Reveal({ state, controls, onPlayers }: StageProps) {
           <Button icon={hidden ? 'eye' : 'eyeoff'} aria-pressed={hidden} onClick={() => setHidden(!hidden)}>{hidden ? "Ismlarni ko'rsatish" : 'Ismlarni yashirish'}</Button>
         </>
       ) : <Button icon="code" network disabled={!reveal || nobody} onClick={() => setCodes(true)}>O'quvchilar kodi</Button>}
-      <PlayersButton onClick={onPlayers} />
-      <div className="stage__cta">
-        <Button kind="primary" big iconEnd="right" network busy={controls.busy === 'next'} onClick={() => void controls.send('next')}>Reytingni ochish</Button>
-      </div>
     </>
   );
   return (
-    <Stage background="sky" className={codes ? 'stage--tight' : ''} foot={foot} failure={controls.failure}
+    <Stage background="sky" className={codes ? 'stage--tight' : ''} actions={actions} foot={foot} failure={controls.failure}
       head={<QuestionHead state={state}><h1 className="h2">{state.title}: natija</h1></QuestionHead>}>
       {codes && task ? <Codes gameId={state.gameId} taskId={task.id} hidden={hidden} /> : (
         <div className="rgrid" aria-busy={reveal === null}>
@@ -47,6 +55,41 @@ export function Reveal({ state, controls, onPlayers }: StageProps) {
         </div>
       )}
     </Stage>
+  );
+}
+
+type Stat = NonNullable<HostReveal['answers']>[number];
+
+/** Test savoli: har javobni nechta o'quvchi tanlagani, pastda to'g'ri javoblar rangida, xatolari so'ngan holda. */
+function ChoiceReveal({ task, reveal }: { task: ChoiceTask; reveal: HostReveal | null }) {
+  const stats = reveal?.answers ?? null;
+  const missing = reveal?.missing ?? 0;
+  return (
+    <div className={`cq cq--natija ${task.codeBlock ? 'cq--kod' : ''}`} aria-busy={stats === null}>
+      <section className="card cq__savol"><h1 className={`cq__matn cq__matn--${textLevel(task.statement, [60, 130, 220])}`}>{task.statement}</h1></section>
+      <div className="cq__orta">
+        {stats ? <AnswerBars stats={stats} /> : <p className="row strong" role="status"><Spinner />Natija hisoblanmoqda</p>}
+        {stats && missing > 0 && <p className="bars__jim strong">{missing} tasi javob bermadi</p>}
+      </div>
+      {task.codeBlock && <ShownCode code={task.codeBlock} />}
+      {stats ? <AnswerBoard answers={task.answers} right={stats.map(({ correct }) => correct)} /> : <AnswerBoard answers={task.answers} />}
+    </div>
+  );
+}
+
+/** Ustun balandligi eng ko'p tanlangan javobga nisbatan. Son va harf har ustunda yozilgan, rang yolg'iz belgi emas. */
+export function AnswerBars({ stats }: { stats: readonly Stat[] }) {
+  const most = Math.max(1, ...stats.map(({ count }) => count));
+  return (
+    <ul className="bars" aria-label="Javoblar soni">
+      {stats.map(({ text, correct, count }, i) => (
+        <li key={i} className={`bars__ustun ${correct ? 'is-right' : ''}`} aria-label={`${LETTERS[i]}, ${text}: ${count} ta${correct ? ", to'g'ri javob" : ''}`}>
+          <b className="bars__son">{correct && <Icon name="check" />}{count}</b>
+          <span className={`bars__tana answer--${LETTERS[i]!.toLowerCase()}`} style={{ height: `${count / most * 100}%` }} />
+          <span className="bars__harf">{LETTERS[i]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -74,64 +117,6 @@ function StatBar({ name, count, icon, tone, total, parts, note }: {
       <div className="statbar__top"><span className={`statbar__icon tone-${tone}`}><Icon name={icon} /></span>
         <div><p className="statbar__label">{name}</p>{note && <p className="statbar__note">{note}</p>}</div><p className="statbar__num">{count}</p></div>
       <Cells parts={parts} total={total} />
-    </div>
-  );
-}
-
-function badgeOf({ status, passed, total }: SubmissionItem) {
-  switch (status) {
-    case 'CORRECT': return <Badge tone="ok" icon="check">{passed} / {total}</Badge>;
-    case 'PARTIAL': return <Badge tone="part" icon="half">{passed} / {total}</Badge>;
-    case 'WRONG': return <Badge tone="bad" icon="x">{passed} / {total}</Badge>;
-    case 'SKIPPED': return <Badge tone="sky" icon="skip">O'tkazdi</Badge>;
-    case 'PENDING':
-    case 'UNGRADED': return <Badge icon="info">Tekshirilmadi</Badge>;
-  }
-}
-
-function noteOf({ status, passed, total }: SubmissionItem): string {
-  switch (status) {
-    case 'CORRECT': return "Hamma testdan o'tdi.";
-    case 'PARTIAL': return `${total} testdan ${passed} tasidan o'tdi.`;
-    case 'WRONG': return "Birorta testdan o'tmadi.";
-    case 'SKIPPED': return "Savolni o'tkazib yubordi.";
-    case 'PENDING':
-    case 'UNGRADED': return "Serverda tekshirib bo'lmadi: 0 ball berildi, seriyasi saqlandi.";
-  }
-}
-
-function Codes({ gameId, taskId, hidden }: { gameId: string; taskId: string; hidden: boolean }) {
-  const query = useQuery({ queryKey: ['submissions', gameId, taskId], queryFn: () => teacherApi.submissions(gameId, taskId), staleTime: Infinity });
-  const [chosen, setChosen] = useState(0);
-  if (query.isPending) return <EmptyState busy title="Kodlar yuklanmoqda" />;
-  if (query.isError) {
-    return (
-      <EmptyState icon="warn" error title="Kodlar ochilmadi" text={messageOf(query.error)}>
-        <Button kind="primary" icon="refresh" network onClick={() => void query.refetch()}>Qayta urinish</Button>
-      </EmptyState>
-    );
-  }
-  const { submissions } = query.data;
-  const current = submissions[chosen];
-  const nameOf = (item: SubmissionItem, i: number) => hidden ? `${i + 1}-o'quvchi` : item.nickname;
-  return (
-    <div className="codes">
-      <ul className="codes__list">
-        {submissions.map((item, i) => (
-          <li key={item.playerId}>
-            <button type="button" className="who" aria-current={i === chosen || undefined} onClick={() => setChosen(i)}>
-              <span className="who__name">{nameOf(item, i)}</span>{badgeOf(item)}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {current && (
-        <section className="codes__view" aria-live="polite">
-          <div className="row row--between"><h2 className="h2">{nameOf(current, chosen)}</h2>{badgeOf(current)}</div>
-          {current.code !== null && <CodeBlock code={current.code} label={`${nameOf(current, chosen)} kodi`} />}
-          <p className="strong">{noteOf(current)}</p>
-        </section>
-      )}
     </div>
   );
 }

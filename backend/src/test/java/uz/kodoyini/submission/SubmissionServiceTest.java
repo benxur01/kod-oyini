@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,8 @@ import uz.kodoyini.game.Player;
 import uz.kodoyini.game.PlayerPrincipal;
 import uz.kodoyini.game.PlayerRepository;
 import uz.kodoyini.judge.JudgeResult;
+import uz.kodoyini.quiz.PointsMode;
+import uz.kodoyini.quiz.TaskContent;
 import uz.kodoyini.submission.SubmissionDtos.SubmissionInput;
 
 /** Javob qachon qabul qilinishi. Parallel yuborish va unikal cheklov GameRoomIT da. */
@@ -64,7 +67,7 @@ class SubmissionServiceTest {
         when(games.lockById(game.getId())).thenReturn(Optional.of(game));
         when(gameTasks.findByIdAndGameId(task.getId(), game.getId())).thenReturn(Optional.of(task));
         when(players.findActive(game.getId(), player.getId())).thenReturn(Optional.of(player));
-        when(submissions.insertOnce(any(), any(), any(), any(), any(), any(), anyInt(), any())).thenReturn(1);
+        when(submissions.insertOnce(any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt(), any())).thenReturn(1);
     }
 
     private void phase(GameStatus status) {
@@ -72,13 +75,13 @@ class SubmissionServiceTest {
     }
 
     private void submit(Instant receivedAt) {
-        service.submit(game.getId(), principal, new SubmissionInput(task.getId(), "kod", false), receivedAt);
+        service.submit(game.getId(), principal, new SubmissionInput(task.getId(), "kod", false, null), receivedAt);
     }
 
     private void assertRejected(ErrorCode code, Runnable call) {
         assertThatThrownBy(call::run)
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(code));
-        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), anyInt(), any());
+        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt(), any());
         assertThat(events).isEmpty();
     }
 
@@ -87,16 +90,16 @@ class SubmissionServiceTest {
         submit(ENDS.plusSeconds(2));
 
         verify(submissions).insertOnce(any(), eq(game.getId()), eq(player.getId()), eq(task.getId()), eq("kod"),
-                eq("PENDING"), eq(2), eq(ENDS.plusSeconds(2)));
+                isNull(), eq("PENDING"), eq(0), eq(2), eq(ENDS.plusSeconds(2)));
         assertThat(events).hasAtLeastOneElementOfType(SubmissionService.Queued.class);
         verify(engine).onSubmission(game);
     }
 
     @Test
     void skippedAnswerIsNotJudged() {
-        service.submit(game.getId(), principal, new SubmissionInput(task.getId(), "chala kod", true), Fixtures.T0);
+        service.submit(game.getId(), principal, new SubmissionInput(task.getId(), "chala kod", true, null), Fixtures.T0);
 
-        verify(submissions).insertOnce(any(), any(), any(), any(), eq(""), eq("SKIPPED"), anyInt(), any());
+        verify(submissions).insertOnce(any(), any(), any(), any(), eq(""), isNull(), eq("SKIPPED"), anyInt(), anyInt(), any());
         assertThat(events).doesNotHaveAnyElementsOfTypes(SubmissionService.Queued.class);
     }
 
@@ -139,7 +142,7 @@ class SubmissionServiceTest {
 
         submit(ENDS.plusSeconds(60));
 
-        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), anyInt(), any());
+        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt(), any());
         verify(engine, never()).onSubmission(any());
         // Takrorlar oqimi boshqalarning javobini qulfda kuttirmaydi.
         verify(games, never()).lockById(any());
@@ -155,19 +158,44 @@ class SubmissionServiceTest {
         submit(Fixtures.T0.plusSeconds(1));
 
         verify(games).lockById(game.getId());
-        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), anyInt(), any());
+        verify(submissions, never()).insertOnce(any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt(), any());
     }
 
     @Test
     void codeIsRequiredUnlessSkipped() {
         assertRejected(ErrorCode.VALIDATION, () -> service.submit(game.getId(), principal,
-                new SubmissionInput(task.getId(), null, false), Fixtures.T0));
+                new SubmissionInput(task.getId(), null, false, null), Fixtures.T0));
+    }
+
+    /** Test savoliga javob shu yerda baholanadi, tekshiruvchiga hech narsa bormaydi. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0, WRONG, 0", "1, CORRECT, 1", "2, WRONG, 0", "3, CORRECT, 1"})
+    void choiceIsGradedWithoutTheJudge(int answer, String status, int passed) {
+        ReflectionTestUtils.setField(task, "content", Fixtures.quiz("Savol?", PointsMode.STANDARD, 20, 1, 3));
+
+        service.submit(game.getId(), principal, new SubmissionInput(task.getId(), null, null, answer), Fixtures.T0);
+
+        verify(submissions).insertOnce(any(), eq(game.getId()), eq(player.getId()), eq(task.getId()), eq(""),
+                eq(answer), eq(status), eq(passed), eq(1), eq(Fixtures.T0));
+        assertThat(events).doesNotHaveAnyElementsOfTypes(SubmissionService.Queued.class);
+        verify(engine).onSubmission(game);
+    }
+
+    @Test
+    void answerMustFitTheQuestionType() {
+        assertRejected(ErrorCode.VALIDATION, () -> service.submit(game.getId(), principal,
+                new SubmissionInput(task.getId(), null, false, 1), Fixtures.T0));
+        ReflectionTestUtils.setField(task, "content", TaskContent.trueFalse("Shundaymi?", "", true, PointsMode.STANDARD, 20));
+        for (SubmissionInput input : List.of(new SubmissionInput(task.getId(), "kod", false, null),
+                new SubmissionInput(task.getId(), null, true, null), new SubmissionInput(task.getId(), null, false, 2))) {
+            assertRejected(ErrorCode.VALIDATION, () -> service.submit(game.getId(), principal, input, Fixtures.T0));
+        }
     }
 
     @Test
     void tokenOfAnotherGameOrKickedPlayer() {
         assertRejected(ErrorCode.NOT_FOUND, () -> service.submit(UUID.randomUUID(), principal,
-                new SubmissionInput(task.getId(), "kod", false), Fixtures.T0));
+                new SubmissionInput(task.getId(), "kod", false, null), Fixtures.T0));
         when(players.findActive(game.getId(), player.getId())).thenReturn(Optional.empty());
         assertRejected(ErrorCode.UNAUTHENTICATED, () -> submit(Fixtures.T0));
     }

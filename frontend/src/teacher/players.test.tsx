@@ -1,13 +1,14 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { HostPlayer } from '../api/types';
+import type { GameSettings, HostPlayer } from '../api/types';
 import type { GameState } from '../game/model';
 import type { Controls, StageProps } from './GamePage';
 import { Lobby } from './Lobby';
 import { PlayersDialog } from './PlayersDialog';
 
-const api = vi.hoisted(() => ({ kickAll: vi.fn<(id: string, ids: string[]) => Promise<void>>(), lock: vi.fn<(id: string, locked: boolean) => Promise<void>>() }));
+const api = vi.hoisted(() => ({ kickAll: vi.fn<(id: string, ids: string[]) => Promise<void>>(), lock: vi.fn<(id: string, locked: boolean) => Promise<void>>(),
+  settings: vi.fn<(id: string, settings: GameSettings) => Promise<void>>() }));
 vi.mock('./api', () => ({ teacherApi: api }));
 vi.mock('qrcode', () => ({ create: (text: string) => { qr.text = text; return { modules: { size: 1, data: [1] } }; } }));
 const qr = { text: '' };
@@ -16,12 +17,12 @@ afterEach(cleanup);
 const player = (id: string, over: Partial<HostPlayer> = {}): HostPlayer =>
   ({ id, nickname: `Ism ${id}`, ready: true, connected: true, score: 700, ...over });
 const state = (over: Partial<GameState> = {}, host: Partial<NonNullable<GameState['host']>> = {}): GameState => ({
-  gameId: 'g', quizTitle: 'Klass', pin: '482913', status: 'QUESTION', index: 0, total: 2, locked: false, startsAt: 0, endsAt: 1, title: 'Bank',
-  task: { id: 't', title: 'Bank', statement: 'shart', starterCode: '', sampleCheck: 'MAXFIY', sampleOutput: 'MAXFIY', timeLimitSeconds: 60 },
+  gameId: 'g', quizTitle: 'Klass', pin: '482913', status: 'QUESTION', index: 0, total: 2, locked: false, startsAt: 0, endsAt: 1, title: 'Bank', intro: null, hasCode: true,
+  task: { id: 't', type: 'CODE', points: 'STANDARD', title: 'Bank', statement: 'shart', starterCode: '', sampleCheck: 'MAXFIY', sampleOutput: 'MAXFIY', timeLimitSeconds: 60 },
   seq: 1, phaseSeq: 1, me: null,
   host: {
     players: [player('1'), player('2', { connected: false }), player('3')], submitted: 1, graded: 0, delayed: false, reveal: null, scoreboard: null,
-    podium: null, joinCode: 'KOD', joinAddress: 'https://oyin.example', judgeWorking: true, ...host,
+    podium: null, joinCode: 'KOD', joinAddress: 'https://oyin.example', judgeWorking: true, settings: { showText: true, shuffleTasks: false, shuffleAnswers: false, autoplay: false, giveNicknames: false }, nextAt: null, quizId: 'q', ...host,
   },
   ...over,
 });
@@ -104,5 +105,41 @@ describe('Lobby', () => {
     expect(screen.getByText('Tekshiruvchi ishlayapti')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: "O'yinni boshlash" }));
     expect(send).toHaveBeenCalledExactlyOnceWith('start');
+  });
+
+  it("kod savoli bo'lmasa Python ham, tekshiruvchi ham tilga olinmaydi, boshlash ogohlantirmaydi", async () => {
+    const user = userEvent.setup();
+    send.mockClear();
+    const value = state({ status: 'LOBBY', index: -1, task: null, hasCode: false }, { players: [player('1', { ready: false })], judgeWorking: true });
+    render(<Lobby client={{} as StageProps['client']} state={value} controls={controls} onLeave={vi.fn<() => void>()} onReport={vi.fn<() => void>()} onPlayers={vi.fn<() => void>()} />);
+    expect(document.body.textContent).not.toMatch(/Python|ekshiruvchi/);
+    expect(screen.getByRole('button', { name: 'Ism 1, tayyor. Chiqarish' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: "O'yinni boshlash" }));
+    expect(send).toHaveBeenCalledWith('start');
+  });
+
+  it("taxallusni sayt bersa, buni QR havolasining o'zi aytadi", () => {
+    open({ settings: { showText: true, shuffleTasks: false, shuffleAnswers: false, autoplay: false, giveNicknames: true } });
+    expect(qr.text).toBe('https://oyin.example/?pin=482913&kod=KOD&ism=sayt');
+  });
+
+  it('QR bosilsa kattalashadi, Esc yopadi', async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(screen.getByRole('button', { name: /Skaner qiling/ }));
+    expect(screen.getByRole('dialog', { name: 'oyin.example, PIN 482 913' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it("sozlama almashsa hammasi birga yuboriladi va brauzerda eslab qolinadi", async () => {
+    const user = userEvent.setup();
+    api.settings.mockResolvedValue();
+    open();
+    await user.click(screen.getByRole('button', { name: 'Xona sozlamalari' }));
+    const switches = screen.getAllByRole<HTMLInputElement>('switch');
+    expect(switches.map(({ checked }) => checked)).toEqual([true, false, false, false, false]);
+    await user.click(screen.getByRole('switch', { name: 'Javoblar tartibini aralashtirish' }));
+    expect(api.settings).toHaveBeenCalledExactlyOnceWith('g', { showText: true, shuffleTasks: false, shuffleAnswers: true, autoplay: false, giveNicknames: false });
   });
 });

@@ -10,6 +10,7 @@ yuklama/boshla.sh --qayta 3                # uch marta, har safar boshqa tasodif
 yuklama/boshla.sh --zarba                  # 150 javob birdaniga: baholash tezligi
 yuklama/boshla.sh --xonalar 15 --uzilishlar tarmoq,kech,oqituvchi
 yuklama/boshla.sh --davomiylik 30 --uzilishlar tarmoq,kech,oqituvchi    # 30 daqiqa ketma-ket o'yinlar
+yuklama/boshla.sh --testlar 0               # faqat kod savollari (odatda 6 savoldan bittasi test)
 yuklama/boshla.sh --urug 101               # oldingi ssenariyni takrorlash (raqami hisobotda)
 ```
 
@@ -32,7 +33,7 @@ Doim bo'ladigani: javoblarning 40 foizi oxirgi 5 soniyada, bir qismi vaqt tugaga
 
 - **Yo'qolgan javob 0.** 202 olgan yoki muddatdan oldin (2 soniya imkon bilan) internet bor paytda yuborilgan har bir javob bazada aynan o'sha kod bilan turishi kerak. O'quvchining o'z interneti muddat o'tguncha qaytmagan bo'lsa, javob yo'qolgan hisoblanmaydi, lekin soni alohida yoziladi.
 - **Hisob.** Ball, seriya va o'rin `docs/api.md` bo'yicha bazadagi vaqt va baholardan qaytadan hisoblanadi (`hisob.py`, backend kodidan mustaqil) va hodisalar, `GET /state`, hisobot, CSV va baza bilan solishtiriladi.
-- **Baho.** Har kod shu kompyuterda ham ishlatiladi, o'tgan testlar soni tekshiruvchiniki bilan bir xil bo'lishi kerak.
+- **Baho.** Har kod shu kompyuterda ham ishlatiladi, o'tgan testlar soni tekshiruvchiniki bilan bir xil bo'lishi kerak. Test savolida (2 baravar ball bilan) tanlangan javob, har javobni tanlaganlar soni va to'g'ri javob matni ham solishtiriladi.
 - **Ekran.** Har bosqich oxirida ulangan hamma mijoz server bilan bir holatda.
 - **Vaqt.** Savol 1 soniyada hamma ulangan ekranda, baholash 30 soniyadan oshmaydi.
 

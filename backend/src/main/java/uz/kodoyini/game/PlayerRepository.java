@@ -2,6 +2,7 @@ package uz.kodoyini.game;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +21,10 @@ public interface PlayerRepository extends JpaRepository<Player, UUID> {
 
     @Query("select count(p) from Player p where p.gameId = :gameId and p.kickedAt is null")
     int countActive(UUID gameId);
+
+    /** Band ismlar, kichik harfda. Chiqarilganlarniki ham. */
+    @Query("select lower(p.nickname) from Player p where p.gameId = :gameId")
+    Set<String> findNicknames(UUID gameId);
 
     /** Chiqarilgan o'quvchining ismi ham band hisoblanadi. */
     @Query("select count(p) > 0 from Player p where p.gameId = :gameId and lower(p.nickname) = lower(:nickname)")

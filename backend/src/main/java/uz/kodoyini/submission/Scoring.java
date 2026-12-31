@@ -1,6 +1,7 @@
 package uz.kodoyini.submission;
 
 import java.time.Duration;
+import uz.kodoyini.quiz.PointsMode;
 
 /** Ball hisoblash (docs/api.md, "Ball"). */
 public final class Scoring {
@@ -20,8 +21,22 @@ public final class Scoring {
      * @param status       javob holati, javob yo'q bo'lsa null
      * @param remaining    javob kelganda qolgan vaqt
      * @param streakBefore shu javobgacha bo'lgan seriya
+     * @param mode         savolning ball turi
      */
     public static Score score(SubmissionStatus status, int passed, int total, Duration remaining, Duration limit,
+            int streakBefore, PointsMode mode) {
+        if (status == SubmissionStatus.PENDING) {
+            throw new IllegalArgumentException("Baholanmagan javobga ball berib bo'lmaydi");
+        }
+        if (mode == PointsMode.NONE) {
+            return new Score(0, 0, streakBefore);
+        }
+        Score score = standard(status, passed, total, remaining, limit, streakBefore);
+        return mode == PointsMode.DOUBLE ? new Score(2 * score.basePoints(), score.streakBonus(), score.streak())
+                : score;
+    }
+
+    private static Score standard(SubmissionStatus status, int passed, int total, Duration remaining, Duration limit,
             int streakBefore) {
         if (status == null) {
             return new Score(0, 0, 0);
@@ -35,7 +50,7 @@ public final class Scoring {
             case WRONG, SKIPPED -> new Score(0, 0, 0);
             // Tekshiruvchining aybi: ball yo'q, lekin seriya ham uzilmaydi.
             case UNGRADED -> new Score(0, 0, streakBefore);
-            case PENDING -> throw new IllegalArgumentException("Baholanmagan javobga ball berib bo'lmaydi");
+            case PENDING -> throw new IllegalArgumentException(status.name());
         };
     }
 

@@ -6,7 +6,7 @@ import random
 import time
 
 import javoblar
-from mijoz import AnswerBox, ApiError, Device, GameClient, NetworkError, is_transient, parse
+from mijoz import AnswerBox, ApiError, answer_body, Device, GameClient, NetworkError, is_transient, parse
 
 STUDENT_RECHECK, TEACHER_RECHECK = 20.0, 10.0
 NAMES = ("Madina Jasur Sevara Otabek Dilnoza Aziz Kamola Bekzod Nigora Sardor Zuhra Temur Malika Ulug'bek Shahnoza "
@@ -71,6 +71,11 @@ class Plan:
 
     def answer(self, library_id, limit):
         rng = self.rng
+        if library_id == javoblar.TEST:
+            kind = rng.choices(["wrong", "correct", "none"], [30, 60, 0 if self.burst else 10])[0]
+            code = None if kind == "none" else rng.choice([c for c, right in javoblar.CHOICES.items() if right == (kind == "correct")])
+            at = 6 + rng.uniform(0, 0.3) if self.burst else limit - rng.uniform(0.05, 5) if rng.random() < 0.4 else rng.uniform(0.05, 0.8) * limit
+            return {"kind": kind, "base": code, "at": at, "auto": False, "twice": rng.random() < 0.06, "again": rng.random() < 0.08}
         kinds = {"correct": 53, "partial": 14, "wrong": 14, "loop": 3, "skip": 6, "none": 10}
         if self.burst:
             kinds.update(skip=0, none=0)
@@ -225,9 +230,11 @@ class Student:
 
     async def _work(self, plan, task_id, index, at, ends_at):
         """Odam: kodni yozadi, keyin tugma ishlayotgan bo'lsa bosadi."""
-        code = None if plan["base"] is None else f"{plan['base']}\n# {self.nickname}\n"
+        code, choice = plan["base"], plan["base"] in javoblar.CHOICES
+        if code is not None and not choice:
+            code = f"{code}\n# {self.nickname}\n"
         await asyncio.sleep(max(0, at - 0.3 - self.client.clock.now()))
-        if code is not None:
+        if code is not None and not choice:
             self.device.storage[task_id] = code
         if plan["auto"]:
             return
@@ -251,11 +258,11 @@ class Student:
                 await asyncio.sleep(0.1)
             if answer["status"] == "delivered":
                 await asyncio.sleep(self.rng.uniform(0, 3))
-                await self._duplicate(task_id, "print('ikkinchi oyna')\n", "keyin")
+                await self._duplicate(task_id, "javob:0" if choice else "print('ikkinchi oyna')\n", "keyin")
 
     async def _duplicate(self, task_id, code, when):
         """Ikkinchi oynadan yana yuborildi: birinchi javob qolishi kerak."""
-        body = {"gameTaskId": task_id, **({"skip": True} if code is None else {"code": code})}
+        body = {"gameTaskId": task_id, **answer_body(code)}
         try:
             await self.device.request("POST submissions", "POST", f"/api/games/{self.player['gameId']}/submissions", body,
                                       await self.headers(), timeout=4)
@@ -300,7 +307,10 @@ class Room:
         self.number, self.config, self.stats, self.notify, self.barrier = number, config, stats, notify, barrier
         self.seed = f"{config['urug']}:{number}"
         self.rng = random.Random(self.seed)
-        self.library_ids = [javoblar.TASKS[i % len(javoblar.TASKS)] for i in range(config["savollar"])]
+        codes = config["savollar"] - config["testlar"]
+        self.library_ids = [javoblar.TASKS[i % len(javoblar.TASKS)] for i in range(codes)]
+        # 4-savoldan boshlab: backend birinchi marta aynan shu savol o'rtasida o'ldiriladi
+        self.library_ids[3:3] = [javoblar.TEST] * config["testlar"]
         self.device = Device(stats)
         self.observer = Observer(self.on_phase)
         self.students, self.sync, self.commands, self.problems = [], [], [], []
@@ -352,12 +362,19 @@ class Room:
         quiz = (await self.api("POST quizzes", "POST", "/api/quizzes", {"title": f"Yuklama {self.number + 1}"}))["id"]
         tasks = []
         # Bitta import'da topshiriq takrorlanmaydi
-        for start in range(0, len(self.library_ids), len(javoblar.TASKS)):
+        codes = [i for i in self.library_ids if i != javoblar.TEST]
+        for start in range(0, len(codes), len(javoblar.TASKS)):
             tasks += await self.api("POST import", "POST", f"/api/quizzes/{quiz}/tasks/import",
-                                    {"libraryIds": self.library_ids[start:start + len(javoblar.TASKS)]})
+                                    {"libraryIds": codes[start:start + len(javoblar.TASKS)]})
         for task in tasks:
             body = {**task, "timeLimitSeconds": self.config["vaqt"]}
             await self.api("PUT task", "PUT", f"/api/quizzes/{quiz}/tasks/{task['id']}", body)
+        if self.config["testlar"]:
+            order = [t["id"] for t in tasks]
+            order[3:3] = [(await self.api("POST tasks", "POST", f"/api/quizzes/{quiz}/tasks",
+                                          {**javoblar.TEST_TASK, "timeLimitSeconds": min(self.config["vaqt"], 240)}))["id"]
+                          for _ in range(self.config["testlar"])]
+            await self.api("PUT order", "PUT", f"/api/quizzes/{quiz}/tasks/order", {"taskIds": order})
         game = await self.api("POST games", "POST", "/api/games", {"quizId": quiz})
         self.pin, self.game_id = game["pin"], game["id"]
         self.open_page()

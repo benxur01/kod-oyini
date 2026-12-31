@@ -11,7 +11,7 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-- O'quvchi: `/`, QR havolasi `/?pin=482913&kod=...` (kod: `../docs/api.md`, "Kirish kodi"). O'qituvchi: `/oqituvchi`, muharrir `/oqituvchi/muharrir/<id>`, hisobotlar `/oqituvchi/hisobotlar`.
+- O'quvchi: `/`, QR havolasi `/?pin=482913&kod=...` (kod: `../docs/api.md`, "Kirish kodi"). O'qituvchi: `/oqituvchi`, muharrir `/oqituvchi/muharrir/<id>` (hali saqlanmagan yangi o'yin: `/muharrir/yangi`), o'yin sahifasi `/oqituvchi/oyinlar/<id>`, hisobotlar `/oqituvchi/hisobotlar`, "Yangi o'yin" oynasi `/oqituvchi/yangi`. Kirmasdan ochiladi: `/kashf-etish` (tayyor savollar nomlari), `/organish` (hali "Tez orada").
 - Backend boshqa joyda bo'lsa: `BACKEND_URL=http://127.0.0.1:18080 npm run dev`.
 - `/api` va `/ws` Vite orqali backendga uzatiladi. Sahifa manzili backenddagi `ALLOWED_ORIGINS` da bo'lishi shart.
 - Telefondan sinash: `npm run dev -- --host`, keyin `ALLOWED_ORIGINS` ga `http://<kompyuter IP si>:5173` ni ham qo'shing va `PUBLIC_URL` ni shu manzilga o'zgartiring: lobbidagi QR kod shundan olinadi. O'qituvchi `localhost` dan kiradi: kirish cookie si (`Secure`) oddiy http manzilda saqlanmaydi.
@@ -63,10 +63,11 @@ Yagona manba: `headers.js`. Undan `vite preview` (e2e shu bilan o'tadi) ham, ser
 | --- | --- |
 | `api` | So'rovlar, xatolar, o'qituvchi sessiyasi, OpenAPI turlari |
 | `game` | O'yin holati: `model.ts` (sof reducer), `client.ts` (STOMP va `GET /state`), `clock.ts` (server soati), `events.ts` (hodisa turlari) |
-| `student` | PIN, kutish, kod yozish, natija, yakun; `answers.ts` javobni yetkazadi |
-| `teacher` | Kirish, o'yinlar ro'yxati, proyektor ekranlari |
-| `teacher/quiz` | Savollar muharriri: `store.ts` (o'zi saqlash, React'siz), `fields.ts` (chegaralar), `drafts.ts` (brauzerdagi nusxa) |
-| `teacher/reports` | Hisobotlar ro'yxati va hisobot |
+| `student` | PIN, kutish, kod yozish (`CodeScreen`), javob tanlash (`AnswerScreen`), natija, yakun; `answers.ts` javobni yetkazadi |
+| `site` | Ochiq sahifalar va ularning menyusi (`Topbar.tsx`), kirgan o'qituvchining qobig'i (`Shell.tsx`: qidiruv, bo'limlar, hisob) |
+| `teacher` | Kirish, o'yinlar ro'yxati (`LibraryPage`), o'yin sahifasi (`QuizPage`), uch nuqtali amallar (`QuizMenu`), proyektor ekranlari, xona sozlamalari (`SettingsPanel`, `rooms.ts`) |
+| `teacher/quiz` | Savollar muharriri: `store.ts` (o'zi saqlash, React'siz), `fields.ts` (savol turlari, chegaralar, tur almashtirish), `drafts.ts` (brauzerdagi nusxa), `SlideList`, `ChoiceForm`, `QuestionForm`, `Properties` (uch ustun), `Preview.tsx` ("Ko'rish") |
+| `teacher/reports` | Hisobotlar ro'yxati va hisobot, hisob-kitobi `report.ts` da |
 | `python` | Pyodide worker, tarmoqni yopish (`lockdown.ts`), namuna testni ishga tushirish, xatolarni o'zbekcha tushuntirish |
 | `editor` | CodeMirror, telefon uchun belgilar qatori |
 | `ui`, `styles`, `lib` | Komponentlar, dizayndan ko'chirilgan CSS, mayda yordamchilar |
@@ -77,6 +78,13 @@ Qanday ishlaydi:
 - Javob avval telefonda saqlanadi, keyin yuboriladi va server qabul qilguncha qayta uriniladi. Vaqt tugaganda o'zgartirilgan kod o'zi ketadi.
 - Access token faqat xotirada. Refresh token bir martalik, shuning uchun yangilash tablar orasida `navigator.locks` bilan navbatga qo'yiladi. Yangilash o'rtasida sahifa qayta yuklansa, serverdagi 10 soniyalik imkon qutqaradi.
 - Muharrirda har savol alohida va qat'iy navbat bilan saqlanadi (yozish to'xtagach 1 soniyada). Serverga yetmagan tahrir `localStorage` da turadi va keyin taklif qilinadi. Savol boshqa oynada o'zgargan bo'lsa, qaysi nusxa qolishini o'qituvchi tanlaydi.
-- Yangi savol API talab qiladigan to'rt maydon (nom, shart, namuna test, kutilgan natija) to'lguncha qoralama: faqat shu brauzerda, ro'yxat oxirida. To'lishi bilan o'yinga o'zi qo'shiladi.
+- Yangi savol to'liq bo'lguncha qoralama: faqat shu brauzerda, ro'yxatdagi o'z o'rnida. Test uchun savol matni, kamida ikki javob va to'g'ri javob belgisi, kod uchun nom, shart, namuna test va kutilgan natija kerak. To'lishi bilan o'yinga o'zi qo'shiladi va tartib yuboriladi. O'yinda faqat to'liq savollar chiqadi; "Saqlash" nima yetishmayotganini savolma-savol aytadi.
+- "Bo'sh o'yin" serverda birinchi yozuvdan keyin yaratiladi (`newQuizApi`, `begin`), manzil shunda almashadi. Tegilmasdan yopilsa hech narsa qolmaydi.
+- "Ko'rish" proyektor va telefonni `iframe` ichida chizadi, chunki uslublar oyna kengligi va `html` shrift o'lchamiga bog'liq. O'yindagi komponentlarning o'zi (`ChoiceBoard`, `AnswerView`), so'rov yuborilmaydi.
+- O'qituvchining tanlovlari brauzerda: xona sozlamalari (`kod-oyini:xona:<o'qituvchi id>`, keyingi xonaga qo'yiladi), ro'yxat ko'rinishi va tartibi (`kod-oyini:royxat`).
+- Matni telefonga yuborilmaydigan savolda (`textHidden`) telefon faqat harflarni chizadi. Proyektor to'liq savolni TASK hodisasidan oladi, u yo'qolsa holatni qayta so'raydi.
+- Yangi o'yin va nusxa so'rovida mijoz kaliti bor: javobi yo'qolib qaytarilsa, ikkinchi o'yin paydo bo'lmaydi.
+- Test savolida bitta bosish javobni yuboradi. Javob kod javobidek avval saqlanadi (`AnswerBox.choose`), ikkinchi bosish e'tiborga olinmaydi.
+- Kod savoli yo'q o'yinda (`hasCode: false`) telefon Python va muharrirni yuklamaydi.
 - Yashil "Namuna testdan o'tdi" yakuniy baho emas, bahoni faqat server beradi.
-- Muharrir, Python va o'qituvchi qismi alohida bo'laklar: PIN sahifasi ularni yuklamaydi. Hamma fayl o'z serverimizdan, CDN yo'q.
+- Muharrir, Python va o'qituvchi qismi alohida bo'laklar: PIN sahifasi ularni yuklamaydi. Undagi menyu ham o'zicha so'rov yubormaydi: kirilgan-kirilmaganini brauzerdagi belgidan taxmin qiladi. Hamma fayl o'z serverimizdan, CDN yo'q.

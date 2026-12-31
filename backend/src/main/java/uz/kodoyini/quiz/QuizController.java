@@ -1,12 +1,17 @@
 package uz.kodoyini.quiz;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -19,13 +24,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uz.kodoyini.auth.TeacherId;
+import uz.kodoyini.common.ClientIp;
 import uz.kodoyini.common.RateLimiter;
+import uz.kodoyini.quiz.QuizDtos.CatalogItem;
 import uz.kodoyini.quiz.QuizDtos.CheckResult;
+import uz.kodoyini.quiz.QuizDtos.CopyRequest;
 import uz.kodoyini.quiz.QuizDtos.ImportRequest;
 import uz.kodoyini.quiz.QuizDtos.LibraryItem;
+import uz.kodoyini.quiz.QuizDtos.NewQuiz;
+import uz.kodoyini.quiz.QuizDtos.QuizInput;
 import uz.kodoyini.quiz.QuizDtos.QuizPage;
 import uz.kodoyini.quiz.QuizDtos.QuizResponse;
-import uz.kodoyini.quiz.QuizDtos.QuizTitle;
+import uz.kodoyini.quiz.QuizDtos.QuizStats;
 import uz.kodoyini.quiz.QuizDtos.TaskInput;
 import uz.kodoyini.quiz.QuizDtos.TaskOrder;
 import uz.kodoyini.quiz.QuizDtos.TaskResponse;
@@ -38,26 +48,32 @@ class QuizController {
     private final SolutionCheck solutionCheck;
     private final Library library;
     private final RateLimiter limiter;
+    private final ClientIp clientIp;
 
-    QuizController(QuizService quizzes, SolutionCheck solutionCheck, Library library, RateLimiter limiter) {
+    QuizController(QuizService quizzes, SolutionCheck solutionCheck, Library library, RateLimiter limiter,
+            ClientIp clientIp) {
         this.quizzes = quizzes;
         this.solutionCheck = solutionCheck;
         this.library = library;
         this.limiter = limiter;
+        this.clientIp = clientIp;
     }
 
+    /** @param sort "updated": oxirgi o'zgargani birinchi, "title": nomi bo'yicha */
     @GetMapping("/quizzes")
     QuizPage list(@TeacherId UUID teacherId, @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "updated") @Pattern(regexp = "updated|title", message = "updated yoki title bo'lishi kerak.")
+            String sort,
             @RequestParam(defaultValue = "0") @Min(0) @Max(100_000) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return quizzes.list(teacherId, q, page, size);
+        return quizzes.list(teacherId, q, sort, page, size);
     }
 
     @PostMapping("/quizzes")
     @ResponseStatus(HttpStatus.CREATED)
-    QuizResponse create(@TeacherId UUID teacherId, @Valid @RequestBody QuizTitle body) {
+    QuizResponse create(@TeacherId UUID teacherId, @Valid @RequestBody NewQuiz body) {
         limiter.onQuizCreation(teacherId);
-        return quizzes.create(teacherId, body.title());
+        return quizzes.create(teacherId, body);
     }
 
     @GetMapping("/quizzes/{id}")
@@ -65,9 +81,24 @@ class QuizController {
         return quizzes.get(teacherId, id);
     }
 
+    /** To'liq nusxa: `... (nusxa)`. Tana ixtiyoriy. */
+    @PostMapping("/quizzes/{id}/copy")
+    @ResponseStatus(HttpStatus.CREATED)
+    QuizResponse copy(@TeacherId UUID teacherId, @PathVariable UUID id,
+            @RequestBody(required = false) CopyRequest body) {
+        limiter.onQuizCreation(teacherId);
+        return quizzes.copy(teacherId, id, body == null ? null : body.key());
+    }
+
+    /** Necha marta o'ynalgani va qatnashganlar soni. */
+    @GetMapping("/quizzes/{id}/stats")
+    QuizStats stats(@TeacherId UUID teacherId, @PathVariable UUID id) {
+        return quizzes.stats(teacherId, id);
+    }
+
     @PatchMapping("/quizzes/{id}")
-    QuizResponse rename(@TeacherId UUID teacherId, @PathVariable UUID id, @Valid @RequestBody QuizTitle body) {
-        return quizzes.rename(teacherId, id, body.title());
+    QuizResponse describe(@TeacherId UUID teacherId, @PathVariable UUID id, @Valid @RequestBody QuizInput body) {
+        return quizzes.describe(teacherId, id, body);
     }
 
     @DeleteMapping("/quizzes/{id}")
@@ -116,5 +147,13 @@ class QuizController {
     @GetMapping("/library/tasks")
     List<LibraryItem> library(@RequestParam(required = false) Integer lesson) {
         return library.list(lesson);
+    }
+
+    /** Hammaga ochiq. Ro'yxat faqat yangi versiyada o'zgaradi, shuning uchun brauzer uni bir soat saqlaydi. */
+    @GetMapping("/library/catalog")
+    ResponseEntity<List<CatalogItem>> catalog(HttpServletRequest request) {
+        limiter.onCatalog(clientIp.of(request));
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic())
+                .body(library.catalog());
     }
 }

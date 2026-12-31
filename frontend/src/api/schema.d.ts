@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/games/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/games/{id}/lock": {
         parameters: {
             query?: never;
@@ -110,6 +126,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["importTasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quizzes/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["copy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -369,7 +401,23 @@ export interface paths {
         delete: operations["delete"];
         options?: never;
         head?: never;
-        patch: operations["rename"];
+        patch: operations["describe"];
+        trace?: never;
+    };
+    "/api/quizzes/{id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/library/tasks": {
@@ -380,6 +428,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -504,6 +568,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Answer: {
+            text: string;
+            correct?: boolean;
+        };
         HiddenTest: {
             check: string;
             output: string;
@@ -511,11 +579,17 @@ export interface components {
         TaskInput: {
             /** Format: int32 */
             version?: number;
-            title: string;
-            statement: string;
+            /** @enum {string} */
+            type?: "CODE" | "QUIZ" | "TRUE_FALSE";
+            /** @enum {string} */
+            points?: "STANDARD" | "DOUBLE" | "NONE";
+            title?: string;
+            statement?: string;
+            codeBlock?: string;
+            answers?: components["schemas"]["Answer"][];
             starterCode?: string;
-            sampleCheck: string;
-            sampleOutput: string;
+            sampleCheck?: string;
+            sampleOutput?: string;
             hiddenTests?: components["schemas"]["HiddenTest"][];
             solution?: string;
             /** Format: int32 */
@@ -528,8 +602,14 @@ export interface components {
             version?: number;
             /** Format: int32 */
             position?: number;
+            /** @enum {string} */
+            type?: "CODE" | "QUIZ" | "TRUE_FALSE";
+            /** @enum {string} */
+            points?: "STANDARD" | "DOUBLE" | "NONE";
             title?: string;
             statement?: string;
+            codeBlock?: string;
+            answers?: components["schemas"]["Answer"][];
             starterCode?: string;
             sampleCheck?: string;
             sampleOutput?: string;
@@ -541,16 +621,27 @@ export interface components {
         TaskOrder: {
             taskIds: string[];
         };
+        SettingsInput: {
+            showText: boolean;
+            shuffleTasks: boolean;
+            shuffleAnswers: boolean;
+            autoplay: boolean;
+            giveNicknames: boolean;
+        };
         LockRequest: {
             locked: boolean;
         };
-        QuizTitle: {
+        NewQuiz: {
             title: string;
+            description?: string;
+            /** Format: uuid */
+            key?: string;
         };
         QuizResponse: {
             /** Format: uuid */
             id?: string;
             title?: string;
+            description?: string;
             /** Format: date-time */
             updatedAt?: string;
             tasks?: components["schemas"]["TaskResponse"][];
@@ -580,9 +671,14 @@ export interface components {
         ImportRequest: {
             libraryIds: string[];
         };
+        CopyRequest: {
+            /** Format: uuid */
+            key?: string;
+        };
         CreateGame: {
             /** Format: uuid */
             quizId: string;
+            settings?: components["schemas"]["SettingsInput"];
         };
         CreatedGame: {
             /** Format: uuid */
@@ -605,10 +701,12 @@ export interface components {
             gameTaskId: string;
             code?: string;
             skip?: boolean;
+            /** Format: int32 */
+            answer?: number;
         };
         JoinRequest: {
             pin: string;
-            nickname: string;
+            nickname?: string;
             code?: string;
         };
         JoinResponse: {
@@ -648,6 +746,19 @@ export interface components {
             email: string;
             password: string;
         };
+        QuizInput: {
+            title: string;
+            description?: string;
+        };
+        FirstTask: {
+            /** @enum {string} */
+            type?: "CODE" | "QUIZ" | "TRUE_FALSE";
+            title?: string;
+            /** Format: int32 */
+            timeLimitSeconds?: number;
+            /** Format: int32 */
+            answerCount?: number;
+        };
         QuizPage: {
             items?: components["schemas"]["QuizSummary"][];
             /** Format: int32 */
@@ -667,6 +778,13 @@ export interface components {
             lastPlayedAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            first?: components["schemas"]["FirstTask"];
+        };
+        QuizStats: {
+            /** Format: int64 */
+            games?: number;
+            /** Format: int64 */
+            players?: number;
         };
         LibraryItem: {
             id?: string;
@@ -680,6 +798,13 @@ export interface components {
             sampleOutput?: string;
             /** Format: int32 */
             timeLimitSeconds?: number;
+        };
+        CatalogItem: {
+            id?: string;
+            /** Format: int32 */
+            lesson?: number;
+            lessonTitle?: string;
+            title?: string;
         };
         GamePage: {
             items?: components["schemas"]["GameSummary"][];
@@ -711,6 +836,19 @@ export interface components {
             startedAt?: string;
             /** Format: date-time */
             finishedAt?: string;
+            /** Format: int32 */
+            correctPercent?: number;
+        };
+        AnswerStat: {
+            text?: string;
+            correct?: boolean;
+            /** Format: int32 */
+            count?: number;
+        };
+        CorrectAnswer: {
+            /** Format: int32 */
+            index?: number;
+            text?: string;
         };
         Countdown: components["schemas"]["ForGame"] & {
             /** Format: int32 */
@@ -720,6 +858,7 @@ export interface components {
             title?: string;
             /** Format: date-time */
             startsAt?: string;
+            task?: components["schemas"]["PublicTask"];
         };
         Finished: components["schemas"]["ForGame"] & {
             /** @enum {string} */
@@ -727,6 +866,13 @@ export interface components {
         };
         ForGame: unknown;
         ForPlayer: unknown;
+        GameSettings: {
+            showText?: boolean;
+            shuffleTasks?: boolean;
+            shuffleAnswers?: boolean;
+            autoplay?: boolean;
+            giveNicknames?: boolean;
+        };
         Grading: components["schemas"]["ForGame"] & {
             /** Format: int32 */
             index?: number;
@@ -756,6 +902,7 @@ export interface components {
             /** Format: int32 */
             ungraded?: number;
             solution?: string;
+            answers?: components["schemas"]["AnswerStat"][];
         };
         HostState: {
             players?: components["schemas"]["HostPlayer"][];
@@ -768,6 +915,11 @@ export interface components {
             joinCode?: string;
             joinAddress?: string;
             judgeWorking?: boolean;
+            settings?: components["schemas"]["GameSettings"];
+            /** Format: date-time */
+            nextAt?: string;
+            /** Format: uuid */
+            quizId?: string;
         };
         Kicked: components["schemas"]["ForPlayer"];
         Lobby: components["schemas"]["ForGame"] & {
@@ -808,6 +960,11 @@ export interface components {
             nextNickname?: string;
             /** Format: int32 */
             pointsToNext?: number;
+            /** @enum {string} */
+            pointsMode?: "STANDARD" | "DOUBLE" | "NONE";
+            /** Format: int32 */
+            answer?: number;
+            correctAnswers?: components["schemas"]["CorrectAnswer"][];
         };
         PlayerState: {
             /** Format: uuid */
@@ -833,13 +990,22 @@ export interface components {
         PublicTask: {
             /** Format: uuid */
             id?: string;
+            /** @enum {string} */
+            type?: "CODE" | "QUIZ" | "TRUE_FALSE";
+            /** @enum {string} */
+            points?: "STANDARD" | "DOUBLE" | "NONE";
             title?: string;
             statement?: string;
+            codeBlock?: string;
+            answers?: string[];
             starterCode?: string;
             sampleCheck?: string;
             sampleOutput?: string;
             /** Format: int32 */
             timeLimitSeconds?: number;
+            /** Format: int32 */
+            introSeconds?: number;
+            textHidden?: boolean;
         };
         Question: components["schemas"]["ForGame"] & {
             /** Format: int32 */
@@ -902,6 +1068,7 @@ export interface components {
             task?: components["schemas"]["PublicTask"];
             /** Format: int64 */
             seq?: number;
+            hasCode?: boolean;
             me?: components["schemas"]["PlayerState"];
             host?: components["schemas"]["HostState"];
         };
@@ -923,6 +1090,8 @@ export interface components {
             /** Format: int32 */
             points?: number;
             code?: string;
+            /** Format: int32 */
+            answer?: number;
             /** Format: date-time */
             receivedAt?: string;
         };
@@ -932,6 +1101,9 @@ export interface components {
             title?: string;
             solution?: string;
             submissions?: components["schemas"]["SubmissionItem"][];
+        };
+        PinInfo: {
+            giveNicknames?: boolean;
         };
     };
     responses: never;
@@ -1014,6 +1186,30 @@ export interface operations {
             };
         };
     };
+    changeSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     lock: {
         parameters: {
             query?: never;
@@ -1042,6 +1238,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                sort?: string;
                 page?: number;
                 size?: number;
             };
@@ -1071,7 +1268,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["QuizTitle"];
+                "application/json": components["schemas"]["NewQuiz"];
             };
         };
         responses: {
@@ -1157,6 +1354,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaskResponse"][];
+                };
+            };
+        };
+    };
+    copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QuizResponse"];
                 };
             };
         };
@@ -1578,7 +1801,7 @@ export interface operations {
             };
         };
     };
-    rename: {
+    describe: {
         parameters: {
             query?: never;
             header?: never;
@@ -1589,7 +1812,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["QuizTitle"];
+                "application/json": components["schemas"]["QuizInput"];
             };
         };
         responses: {
@@ -1600,6 +1823,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["QuizResponse"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QuizStats"];
                 };
             };
         };
@@ -1622,6 +1867,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["LibraryItem"][];
+                };
+            };
+        };
+    };
+    catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CatalogItem"][];
                 };
             };
         };
@@ -1710,12 +1975,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
-            204: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "*/*": components["schemas"]["PinInfo"];
+                };
             };
         };
     };

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -62,7 +63,8 @@ class GameListIT extends IntegrationTest {
         assertThat(open.get("total").asInt()).isEqualTo(2);
         JsonNode waiting = open.get("items").get(1);
         assertThat(waiting.propertyNames()).containsExactlyInAnyOrder("id", "quizId", "quizTitle", "pin", "status",
-                "index", "total", "playerCount", "createdAt", "startedAt", "finishedAt");
+                "index", "total", "playerCount", "createdAt", "startedAt", "finishedAt",
+                "correctPercent");
         assertThat(waiting.get("pin").asString()).matches("[1-9][0-9]{5}");
         assertThat(waiting.get("index").asInt()).isEqualTo(-1);
         assertThat(waiting.get("total").asInt()).isEqualTo(2);
@@ -116,5 +118,57 @@ class GameListIT extends IntegrationTest {
             work.run();
             return statistics.getPrepareStatementCount();
         }).min().orElseThrow();
+    }
+
+    /** Ro'yxatdagi foiz hisobotdagi sonlar bilan bir xil: ballsiz savol kirmaydi, javobsizlar kiradi. */
+    @Test
+    void correctPercentMatchesTheReport() {
+        Teacher teacher = teacher();
+        Map<String, Object> free = choiceInput("Ballsiz", 0);
+        free.put("points", "NONE");
+        String quizId = quizOf(teacher, choiceInput("Birinchi", 0), free, choiceInput("Uchinchi", 0));
+        JsonNode created = game(teacher, quizId);
+        String id = created.get("id").asString();
+        assertThat(list(teacher, "").get("items").get(0).get("correctPercent").isNull()).isTrue();
+        List<Student> students = List.of("Ali", "Vali", "Soli").stream().map(name -> join(created.get("pin").asString(), name)).toList();
+        Student kicked = join(created.get("pin").asString(), "Ortiqcha");
+        String task = startFirstQuestion(teacher, id);
+        choose(students.get(0), task, 0).expect(202);
+        choose(students.get(1), task, 1).expect(202);
+        choose(kicked, task, 0).expect(202);
+        api.delete("/api/games/" + id + "/players/" + kicked.playerId(), teacher).expect(204);
+        close(teacher, id, 0);
+        // Uchalasi to'g'ri, lekin savol ballsiz
+        String second = openQuestion(teacher, id);
+        students.forEach(s -> choose(s, second, 0).expect(202));
+        close(teacher, id, 1);
+        // Keyin kirgan o'quvchida oldingi savollar "javobsiz" emas
+        Student late = join(created.get("pin").asString(), "Kech");
+        choose(late, openQuestion(teacher, id), 0).expect(202);
+        command(teacher, id, "end", "QUESTION", 2).expect(204);
+        command(teacher, id, "end", "PODIUM", 2).expect(204);
+
+        // 1-savol: 1 / 3, 3-savol: 1 / 4
+        assertThat(list(teacher, "?state=finished").get("items").get(0).get("correctPercent").asInt()).isEqualTo(29);
+        JsonNode report = api.get("/api/games/" + id + "/report", teacher).expect(200);
+        assertThat(report.get("tasks").valueStream().map(t -> t.get("points").asString() + t.get("correct").asInt() + t.get("missing").asInt()))
+                .containsExactly("STANDARD11", "NONE30", "STANDARD13");
+        assertThat(report.get("quizId").asString()).isEqualTo(quizId);
+        assertThat(report.get("settings").get("showText").asBoolean()).isTrue();
+        assertThat(report.get("durationSeconds").asInt()).isGreaterThan(0);
+        assertThat(report.get("tasks").get(0).get("text").asString()).isEqualTo("Birinchi");
+        JsonNode kech = report.get("players").valueStream().filter(p -> p.get("nickname").asString().equals("Kech")).findFirst().orElseThrow();
+        assertThat(kech.get("answers").toString()).matches(
+                "\\[\\{\"index\":2,\"status\":\"CORRECT\",\"answer\":0,\"points\":\\d+}]");
+    }
+
+    private void close(Teacher teacher, String gameId, int index) {
+        if (state(gameId, teacher).get("status").asString().equals("QUESTION")) {
+            command(teacher, gameId, "stop", "QUESTION", index).expect(204);
+            clock.advance(Duration.ofSeconds(3));
+        }
+        awaitStatus(teacher, gameId, "REVEAL");
+        command(teacher, gameId, "next", "REVEAL", index).expect(204);
+        command(teacher, gameId, "next", "SCOREBOARD", index).expect(204);
     }
 }

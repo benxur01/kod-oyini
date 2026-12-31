@@ -8,10 +8,11 @@ import { loadEditor } from '../editor/load';
 import { python, usePythonStatus } from '../python/python';
 import { OnlineContext } from '../ui/surface';
 import { AnswerBox, shouldAutoSend } from './answers';
+import { AnswerScreen } from './AnswerScreen';
 import { playerHeaders, studentApi } from './api';
 import { CodeScreen } from './CodeScreen';
 import { Closed, Countdown, Final, Kicked, Opening, Result, ResultPending, Sent, Skipped, Waiting } from './screens';
-import { clearGame, clearPlayer, loadCode, loadPlayer, type Player } from './storage';
+import { clearGame, clearPlayer, isSkipped, loadCode, loadPlayer, type Player } from './storage';
 
 export default function GamePage() {
   const [player] = useState(() => loadPlayer(storage));
@@ -37,7 +38,8 @@ function StudentGame({ player }: { player: Player }) {
   const out = kicked || error === 'gone';
   const over = state?.status === 'PODIUM' || state?.status === 'FINISHED';
 
-  usePython(api.ready, online, out || over);
+  // Kod savoli bo'lmagan o'yinda Python (13 MB) ham, muharrir ham yuklanmaydi.
+  usePython(api.ready, online, out || over || !state?.hasCode);
   useAnswerDelivery(box, client, state, online);
 
   useEffect(() => {
@@ -64,19 +66,26 @@ function Screen({ client, state, me, box, onHome }: { client: GameClient; state:
   const answer = latest?.index === state.index ? latest : null;
   switch (state.status) {
     case 'LOBBY':
-      return <Waiting nickname={me.nickname} />;
+      return <Waiting nickname={me.nickname} hasCode={state.hasCode} />;
     case 'COUNTDOWN':
       return <Countdown client={client} state={state} />;
     case 'QUESTION':
-      if (answer?.code === null && answer.status !== 'rejected') return <Skipped />;
+      if (isSkipped(answer) && answer?.status !== 'rejected') return <Skipped />;
       if (!task || me.submitted || (answer && answer.status !== 'pending')) return <Sent state={state} me={me} answer={answer} />;
+      if (task.type !== 'CODE') {
+        // Bosilgan zahoti kutish ekrani: internet yo'q bo'lsa ham javob saqlangan, tugmalar qayta chiqmaydi.
+        return answer ? <Sent state={state} me={me} answer={answer} /> : (
+          <AnswerScreen key={task.id} client={client} state={state} me={me} task={task}
+            onAnswer={choice => box.choose({ taskId: task.id, index: state.index }, choice)} />
+        );
+      }
       return <CodeScreen key={task.id} client={client} state={state} me={me} task={task} pending={answer}
         onAnswer={code => box.submit({ taskId: task.id, index: state.index }, code, false)} />;
     case 'GRADING':
-      return answer?.code === null ? <Skipped /> : <Sent state={state} me={me} answer={answer} />;
+      return isSkipped(answer) ? <Skipped /> : <Sent state={state} me={me} answer={answer} />;
     case 'REVEAL':
     case 'SCOREBOARD':
-      return me.round ? <Result round={me.round} me={me} answer={answer} /> : <ResultPending client={client} me={me} />;
+      return me.round ? <Result round={me.round} me={me} answer={answer} /> : <ResultPending client={client} me={me} hasCode={state.hasCode} />;
     case 'PODIUM':
       return <Final me={me} podium={me.podium} onHome={onHome} />;
     case 'FINISHED':
@@ -123,7 +132,7 @@ function useAnswerDelivery(box: AnswerBox, client: GameClient, state: GameState 
   const endsAt = state?.endsAt ?? null;
   useEffect(() => {
     if (task) box.forgetOthers(task.id);
-    if (!task || !gameId || submitted || (status !== 'QUESTION' && status !== 'GRADING')) return;
+    if (!task || task.type !== 'CODE' || !gameId || submitted || (status !== 'QUESTION' && status !== 'GRADING')) return;
     const check = () => {
       const code = loadCode(storage, gameId, task.id) ?? task.starterCode;
       const answered = box.getAnswer()?.taskId === task.id;

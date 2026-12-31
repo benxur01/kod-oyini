@@ -1,7 +1,10 @@
 import { ApiError, hasCode, isTransient, messageOf } from '../../api/http';
-import type { CheckResult, Quiz, Task, TaskInput } from '../../api/types';
+import type { CheckResult, Quiz, Task, TaskInput, TaskType } from '../../api/types';
 import type { Drafts } from './drafts';
-import { emptyFields, fromTask, isUntouched, problemsOf, sameInput, serverProblems, toInput, type Fields, type Problems } from './fields';
+import {
+  convert, emptyFields, fromTask, isChoice, isUntouched, MAX_TASKS, newTest, problemsOf, reasonsOf, sameInput, serverProblems, toInput,
+  type Fields, type Problems,
+} from './fields';
 
 /**
  * Savollar muharriri: o'zi saqlaydi, React'dan mustaqil.
@@ -9,6 +12,8 @@ import { emptyFields, fromTask, isUntouched, problemsOf, sameInput, serverProble
  * - Bitta savolning so'rovlari qat'iy navbat bilan ketadi: keyingisi oldingisining javobidagi versiyani oladi.
  * - Savol qo'shish, o'chirish, import va tartib butun o'yinga tegishli, ular umumiy navbatda.
  * - Yangi savol majburiy maydonlari to'lguncha qoralama: faqat shu brauzerda turadi, to'lishi bilan o'yinga qo'shiladi.
+ *   Ro'yxatdagi o'rni o'zgarmaydi: server uni oxiriga qo'shadi, keyin tartib yuboriladi.
+ * - Yangi o'yinning o'zi ham serverda birinchi yozuvdan keyin yaratiladi: tegilmasdan chiqib ketilsa, bo'sh o'yin qolmaydi.
  */
 
 export interface TasksApi {
@@ -19,6 +24,9 @@ export interface TasksApi {
   reorder(ids: string[]): Promise<void>;
   importTasks(libraryIds: string[]): Promise<Task[]>;
   check(id: string): Promise<CheckResult>;
+  describe(title: string, description: string): Promise<Quiz>;
+  /** Faqat hali serverda yo'q o'yinda: uni yaratadi. Qolgan so'rovlar shundan keyin ishlaydi. */
+  begin?(title: string, description: string): Promise<Quiz>;
 }
 
 export type Status =
@@ -68,12 +76,20 @@ export interface Question {
 export interface EditorState {
   phase: 'loading' | 'ready' | 'failed' | 'missing';
   message: string;
+  /** null: yangi o'yin, serverda hali yo'q */
+  quizId: string | null;
+  /** Yangi o'yin yaratilmadi: qoralamalar brauzerda turibdi, keyingi tahrirda yana uriniladi */
+  beginFailed: boolean;
   title: string;
+  description: string;
   /** Oxirgi muvaffaqiyatli saqlash */
   savedAt: string;
   questions: readonly Question[];
   order: 'saved' | 'saving' | 'failed';
 }
+
+/** Nom so'ralmasdan yaratilgan o'yin */
+export const DEFAULT_TITLE = "Nomsiz o'yin";
 
 const SAVE_DELAY = 1_000;
 const ORDER_DELAY = 400;
@@ -88,10 +104,12 @@ interface Job {
   failures: number;
   /** Shu matn yuborilgan, lekin javobi kelmagan: savol qo'shilib bo'lgan bo'lishi mumkin. */
   unconfirmed: TaskInput | null;
+  /** Nusxa olingan paytdagi savollar (Draft.known) */
+  known: string[] | undefined;
 }
 
 export class QuizEditor {
-  private state: EditorState = { phase: 'loading', message: '', title: '', savedAt: '', questions: [], order: 'saved' };
+  private state: EditorState = { phase: 'loading', message: '', quizId: null, beginFailed: false, title: '', description: '', savedAt: '', questions: [], order: 'saved' };
   private readonly listeners = new Set<() => void>();
   private readonly jobs = new Map<string, Job>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -99,6 +117,7 @@ export class QuizEditor {
   private orderTimer: ReturnType<typeof setTimeout> | undefined;
   private stopped = true;
   private opening = false;
+  private beginning: Promise<void> | null = null;
 
   constructor(private readonly api: TasksApi, private readonly drafts: Drafts) {}
 
@@ -131,7 +150,11 @@ export class QuizEditor {
       const quiz = await this.api.load();
       this.jobs.clear();
       this.serverOrder = quiz.tasks.map(task => task.id);
-      this.set({ phase: 'ready', title: quiz.title, savedAt: quiz.updatedAt, order: 'saved', questions: this.withDrafts(quiz.tasks) });
+      this.set({
+        phase: 'ready', quizId: quiz.id || null, title: quiz.title, description: quiz.description, savedAt: quiz.updatedAt, order: 'saved',
+        questions: this.withDrafts(quiz.tasks),
+      });
+      if (!quiz.id && !this.state.questions.length) this.add('QUIZ');
       this.state.questions.forEach(question => this.settle(question.key));
     } catch (error) {
       this.set({ phase: hasCode(error, 'NOT_FOUND') ? 'missing' : 'failed', message: messageOf(error) });
@@ -143,6 +166,8 @@ export class QuizEditor {
   /** Serverdagi savollar va shu brauzerda saqlanmay qolganlari. */
   private withDrafts(tasks: Task[]): Question[] {
     const questions = tasks.map(task => this.adopt(task));
+    const unsent: { question: Question; place: number }[] = [];
+    const claimed = new Set<string>();
     for (const draft of this.drafts.all()) {
       const input = toInput(draft.fields);
       const index = questions.findIndex(question => question.id === draft.id);
@@ -154,28 +179,66 @@ export class QuizEditor {
         // Boshqa oynada o'chirilgan savolning tahriri: yo'qolmaydi, lekin o'zi ham qaytib qo'shilmaydi.
         this.jobs.set(draft.id, newJob(null));
         questions.push({ ...BLANK, key: draft.id, id: draft.id, version: draft.version, fields: draft.fields, status: 'gone' });
-      } else if (tasks.some(task => sameInput(input, toInput(fromTask(task))))) {
-        // Qo'shilgan, faqat javobi yetib kelmagan.
-        this.drafts.forget(draft.key);
       } else {
         this.drafts.forget(draft.key);
-        const question = this.create(draft.fields);
+        const added = tasks.find(task => !claimed.has(task.id) && !draft.known?.includes(task.id) && sameInput(input, toInput(fromTask(task))));
+        if (added) {
+          // Qo'shilgan, faqat javobi yetib kelmagan.
+          claimed.add(added.id);
+          continue;
+        }
+        const question = this.create(draft.fields, draft.known);
         this.jobs.get(question.key)!.unconfirmed = input;
-        questions.push(question);
+        unsent.push({ question, place: draft.place ?? Infinity });
       }
     }
+    for (const { question, place } of unsent.sort((a, b) => a.place - b.place)) questions.splice(Math.min(place, questions.length), 0, question);
     return questions;
   }
 
   // ---- tahrirlash
 
-  /** Bo'sh savol. Oldin qo'shilgani hali bo'sh bo'lsa, o'sha qaytadi. @return savol kaliti */
-  add(): string {
-    const empty = this.state.questions.find(question => question.id === null && isUntouched(question.fields));
-    if (empty) return empty.key;
-    const question = this.create(emptyFields());
+  /** Oxiriga bo'sh savol. @return savol kaliti, o'yin to'lgan bo'lsa null */
+  add(type: TaskType): string | null {
+    if (this.state.questions.length >= MAX_TASKS) return null;
+    const question = this.create(emptyFields(type));
     this.set({ questions: [...this.state.questions, question] });
     return question.key;
+  }
+
+  /** Nusxa asl savoldan keyin turadi. To'liq savolning nusxasi darhol saqlanadi, chalasi qoralama bo'ladi. @return nusxa kaliti */
+  duplicate(key: string): string | null {
+    const { questions } = this.state;
+    const index = questions.findIndex(question => question.key === key);
+    const source = questions[index];
+    if (!source || questions.length >= MAX_TASKS) return null;
+    const fields = {
+      ...source.fields, answers: source.fields.answers.map(answer => ({ ...answer })),
+      hiddenTests: source.fields.hiddenTests.map(test => ({ ...test, uid: newTest().uid })),
+    };
+    const copy = this.create(fields, [...this.serverOrder]);
+    this.set({ questions: questions.toSpliced(index + 1, 0, copy) });
+    this.settle(copy.key);
+    this.keepPlaces();
+    return copy.key;
+  }
+
+  /** Shu savolning vaqtini bir xil turdagi hamma savolga qo'yadi: test savollari alohida, kod savollari alohida. @return o'zgarganlari soni */
+  applyTime(key: string): number {
+    const source = this.find(key);
+    if (!source) return 0;
+    const { type, timeLimitSeconds } = source.fields;
+    const others = this.state.questions.filter(question => question.key !== key && question.status !== 'recovery' && !needsChoice(question)
+      && isChoice(question.fields.type) === isChoice(type) && question.fields.timeLimitSeconds !== timeLimitSeconds);
+    others.forEach(question => this.edit(question.key, { timeLimitSeconds }));
+    return others.length;
+  }
+
+  changeType(key: string, type: TaskType): void {
+    const question = this.find(key);
+    if (!question || question.fields.type === type) return;
+    this.patch(key, { fields: convert(question.fields, type).fields, refused: {}, revision: question.revision + 1, check: { state: 'idle' } });
+    this.settle(key);
   }
 
   edit(key: string, change: Partial<Fields>): void {
@@ -196,7 +259,8 @@ export class QuizEditor {
       if (!job.running) this.patch(key, { status: question.id === null ? 'draft' : 'saved' });
       return;
     }
-    this.drafts.save({ key: storageKey(question), id: question.id, version: question.version, fields: question.fields, at: new Date().toISOString() });
+    this.keep(question);
+    if (this.state.quizId === null) void this.beginQuietly();
     if (needsChoice(question) || job.running) return;
     clearTimeout(job.timer);
     if (Object.keys(problemsOf(question.fields)).length) {
@@ -205,6 +269,18 @@ export class QuizEditor {
     }
     this.patch(key, { status: 'waiting' });
     this.schedule(key, SAVE_DELAY);
+  }
+
+  private keep(question: Question): void {
+    this.drafts.save({
+      key: storageKey(question), id: question.id, version: question.version, fields: question.fields, at: new Date().toISOString(),
+      ...question.id === null && { place: this.state.questions.findIndex(({ key }) => key === question.key), known: this.jobs.get(question.key)?.known },
+    });
+  }
+
+  /** Ro'yxat o'zgardi: qoralamalar sahifa qayta ochilganda ham o'z o'rnida chiqsin. */
+  private keepPlaces(): void {
+    this.state.questions.filter(question => question.id === null && !isUntouched(question.fields)).forEach(question => this.keep(question));
   }
 
   /** Serverda aynan shu matn turibdi yoki saqlaydigan narsaning o'zi yo'q. */
@@ -278,9 +354,9 @@ export class QuizEditor {
     this.drafts.forget(storageKey(question));
     if (question.id === null) this.serverOrder.push(task.id);
     this.patch(key, { id: task.id, version: task.version, status: 'saved', message: '' });
-    // Qoralamalar doim oxirida: serverga qo'shilgani ulardan oldinga o'tadi.
-    const { questions } = this.state;
-    this.set({ savedAt: new Date().toISOString(), questions: [...questions.filter(q => q.id !== null), ...questions.filter(q => q.id === null)] });
+    this.set({ savedAt: new Date().toISOString() });
+    // Server oxiriga qo'shgan, ro'yxatda esa savol o'rtada bo'lishi mumkin.
+    this.scheduleOrder();
   }
 
   private async failed(key: string, job: Job, input: TaskInput, error: unknown): Promise<void> {
@@ -319,7 +395,10 @@ export class QuizEditor {
   /** Kutib turgan hamma narsani hozir saqlaydi. @return hammasi (yoki shu savol) serverdami */
   async flush(only?: string): Promise<boolean> {
     const keys = only === undefined ? this.state.questions.map(question => question.key) : [only];
-    await Promise.all([...keys.map(key => this.flushOne(key)), only === undefined && this.state.order !== 'saved' && this.syncOrder()]);
+    if (this.state.quizId === null && this.hasUnsaved()) await this.beginQuietly();
+    await Promise.all(keys.map(key => this.flushOne(key)));
+    // Qo'shilgan savollar tartibni o'zgartirgan bo'lishi mumkin, shuning uchun oxirida.
+    if (only === undefined && this.state.order !== 'saved') await this.syncOrder();
     return only === undefined ? !this.hasUnsaved() : this.find(only)?.status === 'saved';
   }
 
@@ -337,6 +416,7 @@ export class QuizEditor {
 
   readonly retry = (): void => {
     if (this.state.phase !== 'ready') return;
+    if (this.state.beginFailed) void this.beginQuietly();
     this.state.questions.filter(question => question.status === 'failed').forEach(question => void this.save(question.key));
     if (this.state.order === 'failed') void this.syncOrder();
   };
@@ -402,9 +482,33 @@ export class QuizEditor {
 
   // ---- butun o'yin
 
-  /** Navbatdagi oldingi ish xato bilan tugasa ham keyingisi bajariladi. */
+  /** Yangi o'yinni serverda yaratadi. Bir marta: parallel chaqiruvlar bitta so'rovni kutadi, xatodan keyin yana urinsa bo'ladi. */
+  private begin(title = this.state.title, description = this.state.description): Promise<void> {
+    if (this.state.quizId !== null || !this.api.begin) return Promise.resolve();
+    this.beginning ??= this.api.begin(title, description).then(quiz => {
+      this.drafts.moveTo(quiz.id);
+      this.set({ quizId: quiz.id, beginFailed: false, title: quiz.title, description: quiz.description, savedAt: quiz.updatedAt });
+    }, (error: unknown) => {
+      this.set({ beginFailed: true, message: messageOf(error) });
+      throw error;
+    }).finally(() => { this.beginning = null; });
+    return this.beginning;
+  }
+
+  /** Fonda: xato `beginFailed` da ko'rinadi, keyingi tahrirda yoki internet qaytganda yana uriniladi. */
+  private readonly beginQuietly = () => this.begin().catch(() => undefined);
+
+  /** O'yin nomi va tavsifi. Yangi o'yin shu nom bilan yaratiladi. */
+  async describe(title: string, description: string): Promise<void> {
+    await this.begin(title, description);
+    if (this.state.title === title && this.state.description === description) return;
+    const quiz = await this.enqueue(() => this.api.describe(title, description));
+    this.set({ title: quiz.title, description: quiz.description, savedAt: quiz.updatedAt });
+  }
+
+  /** Navbatdagi oldingi ish xato bilan tugasa ham keyingisi bajariladi. Yangi o'yin avval yaratiladi. */
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(work);
+    const next = this.queue.then(() => this.begin()).then(work);
     this.queue = next.catch(() => undefined);
     return next;
   }
@@ -412,11 +516,10 @@ export class QuizEditor {
   async importTasks(libraryIds: string[]): Promise<void> {
     const tasks = await this.enqueue(() => this.api.importTasks(libraryIds));
     this.serverOrder.push(...tasks.map(task => task.id));
-    const { questions } = this.state;
-    this.set({
-      savedAt: new Date().toISOString(),
-      questions: [...questions.filter(q => q.id !== null), ...tasks.map(task => this.adopt(task)), ...questions.filter(q => q.id === null)],
-    });
+    // Yangi o'yindagi tegilmagan bo'sh savol tayyorlari oldida osilib turmasin.
+    const written = this.state.questions.filter(question => question.id !== null || !isUntouched(question.fields));
+    this.set({ savedAt: new Date().toISOString(), questions: [...written, ...tasks.map(task => this.adopt(task))] });
+    this.keepPlaces();
   }
 
   async remove(key: string): Promise<void> {
@@ -441,20 +544,26 @@ export class QuizEditor {
     this.jobs.delete(key);
     this.serverOrder = this.serverOrder.filter(other => other !== id);
     this.set({ questions: this.state.questions.filter(other => other.key !== key) });
+    this.keepPlaces();
   }
 
-  /** Qoralama serverda yo'q, shuning uchun faqat saqlangan savollar suriladi. */
   move(key: string, to: number): void {
     const { questions } = this.state;
     const from = questions.findIndex(question => question.key === key);
-    const target = Math.min(Math.max(to, 0), questions.filter(question => question.id !== null).length - 1);
+    const target = Math.min(Math.max(to, 0), questions.length - 1);
     const question = questions[from];
-    if (!question || question.id === null || from === target) return;
-    const next = questions.filter(other => other !== question);
-    next.splice(target, 0, question);
-    this.set({ questions: next, order: 'saving' });
+    if (!question || from === target) return;
+    this.set({ questions: questions.toSpliced(from, 1).toSpliced(target, 0, question) });
+    this.keepPlaces();
+    this.scheduleOrder();
+  }
+
+  /** Serverdagi tartib boshqacha bo'lsa, birozdan keyin yuboriladi. Faqat qoralama surilgan bo'lsa so'rov kerak emas. */
+  private scheduleOrder(): void {
+    if (this.wantedOrder().join() === this.serverOrder.join()) return;
+    this.set({ order: 'saving' });
     clearTimeout(this.orderTimer);
-    this.orderTimer = setTimeout(() => void this.syncOrder(), ORDER_DELAY);
+    if (!this.stopped) this.orderTimer = setTimeout(() => void this.syncOrder(), ORDER_DELAY);
   }
 
   private syncOrder(): Promise<void> {
@@ -489,8 +598,16 @@ export class QuizEditor {
     this.set({ questions: [], order: 'saved' });
   }
 
-  renamed(quiz: Quiz): void {
-    this.set({ title: quiz.title, savedAt: quiz.updatedAt });
+  /** Shu yerda yaratilgan, lekin ichida hech narsa qolmagan o'yin: chiqib ketilganda o'chiriladi. */
+  isAbandoned(): boolean {
+    const { quizId, title, description, questions } = this.state;
+    return this.api.begin !== undefined && quizId !== null && title === DEFAULT_TITLE && !description
+      && questions.every(question => question.id === null && isUntouched(question.fields));
+  }
+
+  /** O'ynab bo'lmaydigan savollar va aniq sabablari. */
+  incomplete(): { question: Question; index: number; reasons: string[] }[] {
+    return this.state.questions.map((question, index) => ({ question, index, reasons: blockersOf(question) })).filter(({ reasons }) => reasons.length > 0);
   }
 
   // ---- yechimni tekshirish
@@ -522,9 +639,9 @@ export class QuizEditor {
     return this.state.questions.find(question => question.key === key);
   }
 
-  private create(fields: Fields): Question {
+  private create(fields: Fields, known?: string[]): Question {
     const key = `yangi-${crypto.randomUUID()}`;
-    this.jobs.set(key, newJob(null));
+    this.jobs.set(key, newJob(null, known));
     return { ...BLANK, key, fields, status: 'draft' };
   }
 
@@ -555,12 +672,25 @@ const BLANK = {
   id: null, version: 0, revision: 0, status: 'saved', message: '', refused: {}, theirs: null, recovered: null, check: { state: 'idle' },
 } as const satisfies Partial<Question>;
 
-const newJob = (saved: TaskInput | null): Job => ({ timer: undefined, running: null, saved, failures: 0, unconfirmed: null });
+const newJob = (saved: TaskInput | null, known?: string[]): Job =>
+  ({ timer: undefined, running: null, saved, failures: 0, unconfirmed: null, known });
 
 const storageKey = (question: Question) => question.id ?? question.key;
 
 /** Boshqa oynada o'zgargan yoki o'chgan: o'qituvchi tanlamaguncha hech narsa yuborilmaydi. */
 const needsChoice = ({ status }: Question) => status === 'conflict' || status === 'gone';
+
+const STATUS_REASONS: Partial<Record<Status, string>> = {
+  conflict: "Boshqa oynada o'zgartirilgan: qaysi nusxa qolishini tanlang", gone: "Boshqa oynada o'chirilgan: qaytarib qo'shing yoki o'chiring",
+  recovery: "Saqlanmay qolgan o'zgarish bor: tiklang yoki tashlab yuboring",
+};
+
+function blockersOf(question: Question): string[] {
+  const reason = STATUS_REASONS[question.status];
+  if (reason) return [reason];
+  const reasons = reasonsOf(question.fields, question.refused);
+  return reasons.length || question.status !== 'failed' ? reasons : [`Saqlanmadi. ${question.message}`];
+}
 
 /** Yuborsa bo'ladi: tanlov kutilmayapti va server qabul qiladi. */
 const canSave = (question: Question) =>

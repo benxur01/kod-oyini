@@ -3,9 +3,12 @@ package uz.kodoyini.game;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import uz.kodoyini.quiz.Answer;
 import uz.kodoyini.quiz.HiddenTest;
+import uz.kodoyini.quiz.PointsMode;
 import uz.kodoyini.quiz.TaskContent;
 import uz.kodoyini.submission.Submission;
 import uz.kodoyini.submission.SubmissionStatus;
@@ -21,12 +24,24 @@ public final class Fixtures {
     }
 
     public static Game game() {
-        return withId(new Game(UUID.randomUUID(), UUID.randomUUID(), "Klass metodlari", "482913", T0));
+        return withId(new Game(UUID.randomUUID(), UUID.randomUUID(), "Klass metodlari", "482913",
+                GameSettings.DEFAULT, T0));
     }
 
     public static TaskContent content(String title) {
-        return new TaskContent(title, "shart", "class A:\n    pass", "print(1)", "1",
-                List.of(new HiddenTest(SECRET_TEST, SECRET_TEST)), SECRET_SOLUTION, 120);
+        return TaskContent.code(title, "shart", "class A:\n    pass", "print(1)", "1",
+                List.of(new HiddenTest(SECRET_TEST, SECRET_TEST)), SECRET_SOLUTION, PointsMode.STANDARD, 120);
+    }
+
+    /** 4 ta javob: raqami {@code correct} da borlari to'g'ri. */
+    public static TaskContent quiz(String question, PointsMode points, int seconds, Integer... correct) {
+        List<Integer> right = List.of(correct);
+        return TaskContent.quiz(question, "x = 1\nprint(x)", IntStream.range(0, 4)
+                .mapToObj(i -> new Answer("Javob " + i, right.contains(i))).toList(), points, seconds);
+    }
+
+    public static GameTask task(UUID gameId, TaskContent content, int position) {
+        return withId(new GameTask(gameId, position, content));
     }
 
     public static GameTask task(UUID gameId, int position) {
